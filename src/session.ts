@@ -52,11 +52,13 @@ type Note = { role: "user" | "assistant"; content: Block[] };
 export function readsAsYes(text: string): boolean | null {
   const t = text.toLowerCase();
   if (/^\W*(no|nope|nah|don'?t|do not|never ?mind|wait|stop|cancel|keep)\b/.test(t)) return false;
-  // "Okay, I should sleep" is not a yes.
-  if (/^\W*(ok|okay)\b/.test(t) && t.split(/\s+/).length > 3) return null;
-  if (/^\W*(yes|yeah|yep|yup|sure|please|do it|go ahead|erase|delete|ok|okay)\b/.test(t)) return true;
-  return null;
+  if (/\b(but|actually|instead|change|not|except)\b/.test(t)) return null;
+  if (/^\W*(yes|yep|yup|do it|go ahead|go for it|erase|delete)\b/.test(t)) return true;
+  // "Okay" and "yeah" also start goodbyes ("Okay, good night"), so nothing but agreement may follow them.
+  const soft = /^\W*(yeah|sure|please|ok|okay|sounds good|perfect|that'?s (good|fine|right))\b(.*)$/s.exec(t);
+  return soft && (soft[3]!.match(/[a-z']+/g) ?? []).every((w) => AGREEING.has(w)) ? true : null;
 }
+const AGREEING = new Set("yes yeah yep sure ok okay please do it go ahead for that that's thats it's its is sounds looks good great fine perfect right correct works me erase delete send leave read save them everything all thing thanks thank you marlowe".split(" "));
 /** The caller is leaving, going by how their sentence ends. */
 const CALLER_BYE = /\b(good\s?night|(good)?bye|(got to|gotta|have to|need to) (go|run)|hang(ing)? up|talk (to you )?(later|soon))\b\W*(\w+\W*){0,3}$/i;
 const HOST_BYE = /\b(good\s?night|(good)?bye|sleep well|take care|good luck|go on\b|(call|ring)( me| us)? (again|back|after|once|when)|see you)\b/i;

@@ -94,3 +94,13 @@ test("message check refuses contact details in code and trusts only a clear ok",
   llm.notes = '{"ok": "true", "text": "x"}';
   assert.equal(await checkMessage(llm, "x"), null);
 });
+
+test("saying good night after the read-back publishes nothing", async () => {
+  const store = new Store(":memory:");
+  const c = call(store, "A", [leave("Hydrate."), { text: "Good night. Call me again." }]);
+  await c.hear("tell them to hydrate");
+  await c.hear("Okay, good night.");
+  assert.equal(store.noteFor("B"), null);
+  assert.ok(c.spoken().endsWith("<end>"));
+  c.session.close();
+});

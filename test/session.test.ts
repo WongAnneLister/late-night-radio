@@ -255,9 +255,9 @@ test("a goodbye on both sides closes the line even if the model forgets to hang 
 });
 
 test("leaving is not consent", () => {
-  assert.equal(readsAsYes("Okay, I should sleep. Good night."), null);
-  assert.equal(readsAsYes("okay"), true);
-  assert.equal(readsAsYes("Yes, that's good, thank you so much"), true);
+  for (const s of ["Okay, I should sleep. Good night.", "Okay, good night", "Okay, bye", "Sure, gotta go", "Yeah, I should get to bed", "Yeah I'm tired", "Please, I have to go", "Yes, but change the ending"]) assert.equal(readsAsYes(s), null, s);
+  for (const s of ["okay", "Sure", "Yeah, sounds good", "Okay, that works for me", "Yes. Good night!", "Yes, that's good, thank you so much", "go ahead", "Yeah, do it"]) assert.equal(readsAsYes(s), true, s);
+  assert.equal(readsAsYes("No, leave it"), false);
 });
 
 test("when the model stays down in care mode, the words change", async () => {
