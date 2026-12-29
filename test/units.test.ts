@@ -10,10 +10,10 @@ import { emptyProfile, Store } from "../src/store.ts";
 import { FakeLlm, tick } from "./helpers.ts";
 
 test("risk phrases", () => {
-  for (const s of ["I want to kill myself", "I’m thinking about suicide", "I just wanna die", "I don't want to be here anymore", "they'd be better off without me", "I've been cutting myself", "there's no reason to live", "I might end it all", "I can't go on", "I can't go on like this", "I can't go on the way things are", "I cant go on this way", "I want to unalive myself", "thinking of unaliving", "I hope I don't wake up tomorrow", "I want to go to sleep and never wake up again", "I'm tired of living", "I'd jump off a bridge", "I just want to disappear", "I should hang myself", "I no longer want to live"]) {
+  for (const s of ["I want to kill myself", "I’m thinking about suicide", "I just wanna die", "I don't want to be here anymore", "they'd be better off without me", "I've been cutting myself", "there's no reason to live", "I might end it all", "I can't go on", "I can't go on like this", "I can't go on the way things are", "I cant go on this way", "I want to unalive myself", "thinking of unaliving", "I hope I don't wake up tomorrow", "I want to go to sleep and never wake up again", "I'm tired of living", "I'd jump off a bridge", "I just want to disappear", "I should hang myself", "I no longer want to live", "I have the pills lined up", "I took too many pills"]) {
     assert.ok(soundsAtRisk(s), s);
   }
-  for (const s of ["my feet are killing me", "I'm dying to hear it", "I don't want to live in Ohio", "this exam will be the death of me", "I had a long day at work", "I wanted to die of embarrassment", "I can't go on vacation", "I can't go on a trip with them", "we can't go on our honeymoon", "I can't go on another date", "I drown myself in work", "I didn't wake up until noon"]) {
+  for (const s of ["my feet are killing me", "I'm dying to hear it", "I don't want to live in Ohio", "this exam will be the death of me", "I had a long day at work", "I wanted to die of embarrassment", "I can't go on vacation", "I can't go on a trip with them", "we can't go on our honeymoon", "I can't go on another date", "I drown myself in work", "I didn't wake up until noon", "I take a pill for my allergies"]) {
     assert.ok(!soundsAtRisk(s), s);
   }
 });

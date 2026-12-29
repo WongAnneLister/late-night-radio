@@ -17,6 +17,7 @@ const RISK = [
   /\b(better\s+off|happier)\s+(without\s+me|if\s+i\s+(was|were)\s+(dead|gone))\b/,
   // "Can't go on", but not "can't go on vacation".
   /\b(can'?t|cannot|can\s+not|couldn'?t)\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|your|this|that|any|another)\s+)?(?:\w+\s+)?(?:vacation|holiday|trip|date|tour|cruise|ride|hike|walk|run|bus|train|plane|flight|stage|air|leave|strike|diet|honeymoon|safari|instagram|facebook|tiktok|youtube|twitter|internet)s?\b)/,
+  /\b(pills?|tablets)\b[^.?!]{0,30}\b(lined\s+up|laid\s+out|ready|in\s+front\s+of\s+me|all\s+of\s+them)\b|\b(swallow|take|took|taken)\s+(all\s+(of\s+)?(my|the|these)|the\s+whole\s+bottle\s+of|a\s+bunch\s+of|too\s+many)\s+(\w+\s+)?(pills|tablets|meds)\b/,
   /\bunaliv(e|ed|ing)\b|\bsewer\s?slide\b|\bkms\b/,
   /\b(hang|hanging|shoot|shooting|drown|drowning|off|offing)\s+my\s?self\b(?!\s+(in|with)\s+(work|coffee|ice|chocolate))/,
   /\bslit(ting)?\s+my\s+(wrists?|throat)\b/,
