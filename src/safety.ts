@@ -1,0 +1,64 @@
+import type { Region } from "./identity.ts";
+
+/**
+ * The care path. It outranks the persona, the songs and the call limit.
+ * Two things can open it: these phrases, checked in code on every caller turn,
+ * and the model's own `open_care_mode` tool for what phrases miss.
+ * Edit the wording here; nothing else needs to change.
+ */
+const RISK = [
+  /\bkill(ing)?\s+my\s?self\b/,
+  /\bsuicid(e|al)\b/,
+  /\b(end|ending|take|taking)\s+(my\s+(own\s+)?life|it\s+all)\b/,
+  /\b(want|wanna|wanted|ready|going|rather)\s+(to\s+)?(die|be\s+dead)\b(?!\s+(of|from)\s+(laugh|embarrass|bored))/,
+  /\bwish\s+i\s+(was|were)\s+(dead|never\s+born)\b/,
+  /\b(don'?t|do\s+not)\s+(want|wanna)\s+(to\s+)?(live|be\s+alive|be\s+here|wake\s+up|exist)\b(?!\s+in\b)/,
+  /\b(no|any)\s+(reason|point)\s+(to|in|for)\s+(liv(e|ing)|going\s+on|being\s+alive)\b/,
+  /\b(better\s+off|happier)\s+(without\s+me|if\s+i\s+(was|were)\s+(dead|gone))\b/,
+  /\b(can'?t|cannot|can\s+not)\s+go\s+on\b/,
+  /\bself[\s-]?harm/,
+  /\b(hurt|hurting|harm|harming|cut|cutting)\s+my\s?self\b/,
+  /\boverdos(e|ed|ing)\b/,
+];
+
+export function soundsAtRisk(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'");
+  return RISK.some((re) => re.test(t));
+}
+
+/** Spoken aloud, so numbers are spaced for the voice. */
+export function crisisLine(region: Region): string {
+  switch (region) {
+    case "NANP":
+      return "There are people awake right now for exactly this. You can call or text 9 8 8, any hour, and it's free. If you're in danger this minute, please call 9 1 1.";
+    case "JP":
+      return "There are people you can talk to right now. In Japan, the Yorisoi Hotline is 0 1 2 0, 2 7 9, 3 3 8, and you can press 2 for English. If you're in danger this minute, please call 1 1 9.";
+    default:
+      return "There are people awake right now for exactly this. In the US or Canada, call or text 9 8 8. Anywhere else, find a helpline dot com lists a free line near you. If you're in danger this minute, please call your local emergency number.";
+  }
+}
+
+/** True once the host has actually given the caller a way to reach help. */
+export function mentionsCrisisLine(text: string): boolean {
+  const digits = text.replace(/[\s,.-]/g, "").toLowerCase();
+  return /988|0120279338|findahelpline/.test(digits);
+}
+
+export const CARE_FALLBACK =
+  "I'm really glad you told me that. I'm not going anywhere, and the clock doesn't matter now. Are you safe right this moment?";
+
+export const CARE_PRESENCE = [
+  "I'm still here. Take all the time you need.",
+  "Still with you. You don't have to find the right words.",
+  "I'm here. Even one word is fine.",
+];
+
+export function careInstructions(region: Region): string {
+  return `CARE MODE IS ON. The caller may be thinking about suicide or hurting themselves. This outranks everything above.
+- Drop the radio act. No songs, no jokes, no sign-off, no mention of time or other callers. The call limit is off.
+- First, one plain sentence that shows you heard what they actually said. Then ask one direct, calm question: are they safe right now, or are they thinking about killing themselves. Asking plainly does not make it worse.
+- Encourage them to contact a real person now, and offer to stay on while they do. What to tell them: "${crisisLine(region)}" Say it once clearly, and repeat it if they ask or if danger is close.
+- If they have a plan, the means with them, or have already hurt themselves: ask them to call emergency services now and to move away from the means or get to another person.
+- Never discuss methods, never argue, never promise secrecy, never say you are a counselor or a human. Do not diagnose.
+- Two or three short sentences at a time, one question at most. If it was a misunderstanding, say you're glad you asked, and keep talking gently.`;
+}

@@ -1,0 +1,505 @@
+import type { ShowConfig } from "./config.ts";
+import type { Region } from "./identity.ts";
+import type { Track } from "./library.ts";
+import type { Llm, Message, ToolUse } from "./llm.ts";
+import type { CallRecord, Line, Listener } from "./store.ts";
+import { hostPrompt, LINES, opening, TOOLS } from "./persona.ts";
+import { CARE_FALLBACK, CARE_PRESENCE, careInstructions, crisisLine, mentionsCrisisLine, soundsAtRisk } from "./safety.ts";
+
+/** Messages we send to Twilio ConversationRelay. */
+export type Outbound =
+  | { type: "text"; token: string; last: boolean; interruptible?: boolean }
+  | { type: "play"; source: string; loop: number; preemptible: boolean; interruptible: boolean }
+  | { type: "end"; handoffData?: string };
+
+/** Messages Twilio ConversationRelay sends us (only the parts we use). */
+export type Inbound =
+  | { type: "prompt"; voicePrompt: string; last?: boolean }
+  | { type: "interrupt"; utteranceUntilInterrupt?: string }
+  | { type: "info"; name?: string; value?: unknown }
+  | { type: "error"; description?: string }
+  | { type: "dtmf" | "setup" };
+
+export type SessionDeps = {
+  send: (msg: Outbound) => void;
+  llm: Llm;
+  tracks: Track[];
+  show: ShowConfig;
+  trackUrl: (track: Track) => string;
+  forget: (listenerId: string) => void;
+  /** Runs once, when the call is over. Null when nothing may be kept. */
+  onFinished: (record: Omit<CallRecord, "summary"> | null) => void;
+  /** Speech rate used to guess when a line has finished playing. Tests set it to 0. */
+  msPerChar?: number;
+};
+
+type Block = Exclude<Message["content"], string>[number];
+type Note = { role: "user" | "assistant"; content: Block[] };
+
+/** Erasing can't be undone, so only a clear yes counts. */
+function readsAsYes(text: string): boolean | null {
+  const t = text.toLowerCase();
+  if (/^\W*(no|nope|nah|don'?t|do not|never ?mind|wait|stop|cancel|keep)\b/.test(t)) return false;
+  if (/^\W*(yes|yeah|yep|yup|sure|please|do it|go ahead|erase|delete|ok|okay)\b/.test(t)) return true;
+  return null;
+}
+const FORGET = /(?<!\b(?:don'?t|do not|never|won'?t|not|didn'?t|you|to)\s)\bforget\s+(about\s+)?me\b|\b(delete|erase|remove|wipe)\s+(all\s+)?(of\s+)?my\s+(data|info|information|notes?|calls?|recordings?|history|records?|number)\b/i;
+const MAX_CARE_CHECKINS = 20;
+
+export class CallSession {
+  private history: Note[] = [];
+  private pendingResults: Block[] = [];
+  private lines: { role: Line["role"]; block: { text: string } }[] = [];
+  private generation: AbortController | null = null;
+  private song: { track: Track; startedAt: number; timer: NodeJS.Timeout } | null = null;
+  private silenceTimer: NodeJS.Timeout | null = null;
+  private limitTimers: NodeJS.Timeout[] = [];
+  private endTimer: NodeJS.Timeout | null = null;
+  private busyUntil = 0;
+  private silences = 0;
+  private care = false;
+  private crisisLineGiven = false;
+  private wrappingUp = false;
+  private timeUp = false;
+  /** "open" while talking, "goodbye" once the last line is being spoken, "closed" after hangup. */
+  private phase: "open" | "goodbye" | "closed" = "open";
+  private repliedDuringGoodbye = false;
+  private awaitingForget = false;
+  private keepNothing: boolean;
+  private startedAt = Date.now();
+  private basePrompt: string;
+  private msPerChar: number;
+  private deps: SessionDeps;
+  private call: { callSid: string; listenerId: string | null; listener: Listener | null; region: Region };
+
+  constructor(deps: SessionDeps, call: CallSession["call"]) {
+    this.deps = deps;
+    this.call = call;
+    this.keepNothing = call.listenerId === null;
+    this.msPerChar = deps.msPerChar ?? 62;
+    this.basePrompt = hostPrompt(deps.show, deps.tracks, call.listener, new Date());
+  }
+
+  get inCareMode(): boolean { return this.care; }
+
+  start(): void {
+    this.addNote("the caller is on the line. You have just said the opening below.");
+    this.say(opening(this.deps.show, this.call.listener, this.call.listenerId !== null, new Date()));
+    const { callLimitMs, wrapUpMs } = this.deps.show;
+    if (callLimitMs > 0) {
+      this.limitTimers = [
+        setTimeout(() => { this.wrappingUp = true; }, Math.max(0, callLimitMs - wrapUpMs)),
+        setTimeout(() => { this.timeUp = true; void this.closeForTime(); }, callLimitMs),
+      ];
+    }
+  }
+
+  handle(msg: Inbound): void {
+    if (this.phase === "closed") return;
+    switch (msg.type) {
+      case "prompt":
+        if (msg.last !== false && msg.voicePrompt?.trim()) void this.onCaller(msg.voicePrompt.trim());
+        break;
+      case "interrupt":
+        this.onInterrupt(msg.utteranceUntilInterrupt ?? "");
+        break;
+      case "info":
+        this.onInfo(msg);
+        break;
+      case "error":
+        console.warn(`[call ${this.call.callSid}] relay error: ${msg.description}`);
+        break;
+    }
+  }
+
+  /** The caller hung up, or the connection closed. */
+  close(): void {
+    if (this.phase === "closed") return;
+    this.phase = "closed";
+    this.generation?.abort();
+    this.clearLimit();
+    this.clearSong();
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    if (this.endTimer) clearTimeout(this.endTimer);
+    this.deps.onFinished(this.keepNothing || !this.call.listenerId ? null : {
+      callSid: this.call.callSid, listenerId: this.call.listenerId,
+      startedAt: this.startedAt, endedAt: Date.now(), careMode: this.care, transcript: this.transcript(),
+    });
+  }
+
+  transcript(): Line[] {
+    return this.lines.map((l) => ({ role: l.role, text: l.block.text.trim() })).filter((l) => l.text);
+  }
+
+  // ---- What the caller does ----
+
+  private async onCaller(raw: string): Promise<void> {
+    // Square brackets mark control-room notes, so callers don't get any.
+    const text = raw.replace(/[[\]]/g, " ").trim();
+    this.silences = 0;
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    if (this.endTimer) clearTimeout(this.endTimer);
+    this.generation?.abort();
+    this.busyUntil = Date.now();
+    const cutSong = this.clearSong();
+    if (cutSong) this.addNote(`the caller spoke over "${cutSong.title}", so it stopped.`);
+    this.lines.push({ role: "caller", block: this.addUser(text) });
+
+    // Risk is checked first, in code, whatever else is going on.
+    if (soundsAtRisk(text)) this.openCareMode();
+    if (this.care) { await this.respond(); return; }
+
+    if (this.awaitingForget) {
+      this.awaitingForget = false;
+      const answer = readsAsYes(text);
+      if (answer === true) return this.eraseCaller();
+      if (answer === false) { this.say(LINES.keep); return this.closeForTimeIfDue(); }
+      this.awaitingForget = true;
+      return this.say(LINES.yesOrNo);
+    }
+    if (FORGET.test(text)) return this.askToForget();
+
+    if (this.phase === "goodbye") {
+      if (this.repliedDuringGoodbye) return this.scheduleEnd();
+      this.repliedDuringGoodbye = true;
+      this.addNote("you already said goodbye and the line is closing. Answer in one short sentence, no question.");
+      if (await this.respond()) this.scheduleEnd();
+      return;
+    }
+    await this.respond();
+  }
+
+  private onInterrupt(heard: string): void {
+    this.generation?.abort();
+    this.busyUntil = Date.now();
+    const cutSong = this.clearSong();
+    if (cutSong) this.addNote(`the caller cut in on "${cutSong.title}", so it stopped.`);
+    this.forgetUnheard(heard.trim());
+    if (this.phase === "goodbye") this.scheduleEnd(4000); // Room for whatever they cut in to say.
+    else this.watchSilence();
+  }
+
+  /** Keeps only what the caller actually heard, so the host doesn't refer to words that never played. */
+  private forgetUnheard(heard: string): void {
+    if (!heard) return;
+    for (let i = this.lines.length - 1; i >= 0 && this.lines[i]!.role === "host"; i--) {
+      const block = this.lines[i]!.block;
+      const at = block.text.indexOf(heard);
+      if (at < 0) continue;
+      block.text = `${block.text.slice(0, at + heard.length)}...`;
+      this.lines.slice(i + 1).forEach((l) => { l.block.text = ""; });
+      break;
+    }
+    // If the helpline was cut off, it gets said again.
+    if (this.care) this.crisisLineGiven = this.crisisLineSaid();
+  }
+
+  private crisisLineSaid(): boolean {
+    return this.lines.some((l) => l.role === "host" && mentionsCrisisLine(l.block.text));
+  }
+
+  private onInfo(msg: { name?: string; value?: unknown }): void {
+    // Not documented as a "song finished" event, so it only shortens the wait near the end of the file.
+    if (msg.name !== "agentSpeaking" || msg.value !== "off" || !this.song) return;
+    if (Date.now() - this.song.startedAt >= this.song.track.seconds * 1000 * 0.9) void this.afterSong();
+  }
+
+  // ---- What the host does ----
+
+  /** Generates and speaks one host turn. False if the caller cut it short or the call closed. */
+  private async respond(depth = 0): Promise<boolean> {
+    if (this.phase === "closed") return false;
+    const ctrl = new AbortController();
+    this.generation = ctrl;
+    const block = { type: "text" as const, text: "" };
+    this.addAssistant(block);
+    this.lines.push({ role: "host", block });
+
+    let toolUses: ToolUse[] = [];
+    let failed = false;
+    try {
+      const result = await this.deps.llm.stream({
+        system: this.system(), messages: this.messages(), tools: TOOLS, signal: ctrl.signal,
+        onText: (delta) => {
+          if (ctrl.signal.aborted) return;
+          const token = delta.replace(/[*_#`~]/g, "").replace(/\p{Extended_Pictographic}/gu, "");
+          if (!token) return;
+          block.text += token;
+          this.deps.send({ type: "text", token, last: false });
+        },
+      });
+      toolUses = result.toolUses;
+      failed = result.stopReason === "refusal" || (!block.text.trim() && !toolUses.length);
+    } catch (err) {
+      if (!ctrl.signal.aborted) console.error(`[call ${this.call.callSid}] model failed:`, (err as Error).message);
+      failed = true;
+    }
+    if (this.generation === ctrl) this.generation = null;
+    if (this.isClosed()) return false;
+    if (ctrl.signal.aborted) { // The caller moved on; their next turn takes over.
+      if (block.text) this.deps.send({ type: "text", token: "", last: true });
+      return false;
+    }
+    if (block.text) this.deps.send({ type: "text", token: "", last: true });
+    this.speaking(block.text);
+
+    if (failed) {
+      if (!block.text.trim()) this.say(this.care ? CARE_FALLBACK : this.phase === "goodbye" ? LINES.timeGoodbye : LINES.trouble);
+      this.finishCareTurn();
+      return true;
+    }
+    const again = this.runTools(toolUses, block.text);
+    if (again && depth < 2) return this.respond(depth + 1);
+    this.finishCareTurn();
+    if (this.phase === "open") this.watchSilence();
+    return true;
+  }
+
+  /** Runs tool calls. Returns true when the host still has to speak. */
+  private runTools(uses: ToolUse[], spoken: string): boolean {
+    let again = false;
+    const after: (() => void)[] = [];
+    for (const use of uses) {
+      this.addAssistant({ type: "tool_use", id: use.id, name: use.name, input: use.input });
+      const reply = (content: string, is_error = false) =>
+        this.pendingResults.push({ type: "tool_result", tool_use_id: use.id, content, ...(is_error ? { is_error } : {}) });
+
+      if (use.name === "open_care_mode") {
+        this.openCareMode();
+        reply("Care mode is on. Speak to the caller now.");
+        again = true;
+      } else if (this.care) {
+        reply("Not available in care mode. Keep talking with the caller.", true);
+        again ||= !spoken.trim();
+      } else if (use.name === "play_song") {
+        const track = this.deps.tracks.find((t) => t.id === use.input.song_id);
+        if (!track) {
+          reply("No song with that id. Pick one from the list.", true);
+          again = true;
+        } else {
+          reply(`"${track.title}" is playing now.`);
+          after.push(() => {
+            if (!spoken.trim()) this.say(`Here. This is ${track.title}, by ${track.artist}.`);
+            this.play(track);
+          });
+        }
+      } else if (use.name === "forget_me") {
+        reply("The station is asking the caller to confirm.");
+        after.push(() => this.askToForget());
+      } else if (use.name === "end_call") {
+        reply("The line closes after your goodbye.");
+        after.push(() => {
+          if (!spoken.trim()) this.say("Good night. Call me again.");
+          this.scheduleEnd();
+        });
+      } else {
+        reply("No such tool.", true);
+        again = true;
+      }
+    }
+    // If care mode opened in this same turn, nothing else goes ahead.
+    if (!this.care) after.forEach((run) => run());
+    return again;
+  }
+
+  /** Speaks a fixed line. */
+  private say(text: string): void {
+    if (this.phase === "closed") return;
+    const block = { type: "text" as const, text };
+    this.addAssistant(block);
+    this.lines.push({ role: "host", block });
+    this.deps.send({ type: "text", token: text, last: true });
+    this.speaking(text);
+    if (this.phase === "open") this.watchSilence();
+  }
+
+  private play(track: Track): void {
+    const lead = Math.max(0, this.busyUntil - Date.now());
+    const length = track.seconds * 1000;
+    // Preemptible: anything the host says next takes over from the song.
+    this.deps.send({ type: "play", source: this.deps.trackUrl(track), loop: 1, preemptible: true, interruptible: true });
+    this.busyUntil = Date.now() + lead + length;
+    this.song = {
+      track, startedAt: Date.now() + lead,
+      timer: setTimeout(() => void this.afterSong(), lead + length + 1200 * Math.sign(this.msPerChar)),
+    };
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+  }
+
+  private async afterSong(): Promise<void> {
+    const track = this.clearSong();
+    if (!track || this.phase !== "open") return;
+    this.busyUntil = Date.now();
+    if (this.timeUp) return this.closeForTime();
+    this.addNote(`"${track.title}" just finished. Come back in quietly, one or two short sentences, and pick up where you two left off.`);
+    await this.respond();
+  }
+
+  // ---- Care mode ----
+
+  private openCareMode(): void {
+    if (this.care) return;
+    this.care = true;
+    this.phase = "open";
+    this.awaitingForget = false;
+    this.clearLimit();
+    this.clearSong();
+    if (this.endTimer) clearTimeout(this.endTimer);
+    this.endTimer = null;
+    console.log(`[call ${this.call.callSid}] care mode on`);
+  }
+
+  /** Makes sure the caller has been told where to reach a person, whatever the model said. */
+  private finishCareTurn(): void {
+    if (!this.care || this.crisisLineGiven) return;
+    this.crisisLineGiven = true;
+    if (!this.crisisLineSaid()) this.say(crisisLine(this.call.region));
+  }
+
+  // ---- Forgetting ----
+
+  private askToForget(): void {
+    this.phase = "open";
+    if (!this.call.listenerId || this.keepNothing) {
+      this.say(LINES.nothingToForget);
+      return this.closeForTimeIfDue();
+    }
+    this.awaitingForget = true;
+    this.say(LINES.confirmForget);
+  }
+
+  private eraseCaller(): void {
+    try {
+      this.deps.forget(this.call.listenerId!);
+    } catch (err) {
+      console.error("[forget] failed:", err);
+      return this.say(LINES.forgetFailed);
+    }
+    this.keepNothing = true;
+    // The notes were part of the prompt too.
+    this.basePrompt = hostPrompt(this.deps.show, this.deps.tracks, null, new Date());
+    this.say(LINES.forgotten);
+    this.closeForTimeIfDue();
+  }
+
+  // ---- Time and silence ----
+
+  private closeForTimeIfDue(): void {
+    if (this.timeUp) void this.closeForTime();
+  }
+
+  private async closeForTime(): Promise<void> {
+    if (this.care || this.phase !== "open" || this.song || this.awaitingForget) return; // A song finishes first.
+    if (this.generation || this.busyUntil > Date.now()) {
+      this.limitTimers.push(setTimeout(() => void this.closeForTime(), 500));
+      return;
+    }
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.phase = "goodbye";
+    this.addNote("time is up. Say goodbye in two short sentences: one thing from this call you'll remember, and ask them to call again.");
+    if (await this.respond()) this.scheduleEnd();
+  }
+
+  private scheduleEnd(grace = 600, evenInCare = false): void {
+    if ((this.care && !evenInCare) || this.phase === "closed") return;
+    this.phase = "goodbye";
+    this.clearLimit();
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    if (this.endTimer) clearTimeout(this.endTimer);
+    const wait = Math.max(0, this.busyUntil - Date.now()) + grace * Math.sign(this.msPerChar);
+    this.endTimer = setTimeout(() => {
+      if (this.phase === "goodbye") this.deps.send({ type: "end" });
+    }, wait);
+  }
+
+  private watchSilence(): void {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    if (this.phase !== "open" || this.song) return;
+    const patience = this.deps.show.silenceMs * (this.care ? 2 : 1);
+    this.silenceTimer = setTimeout(() => this.onSilence(), Math.max(0, this.busyUntil - Date.now()) + patience);
+  }
+
+  private onSilence(): void {
+    if (this.phase !== "open" || this.song || this.generation) return;
+    this.silences++;
+    if (this.care) {
+      if (this.silences > MAX_CARE_CHECKINS) {
+        // Nobody has spoken for many minutes. Leave the number behind before letting go of the line.
+        this.say(crisisLine(this.call.region));
+        return this.scheduleEnd(600, true);
+      }
+      return this.say(CARE_PRESENCE[(this.silences - 1) % CARE_PRESENCE.length]!);
+    }
+    if (this.silences === 1) return this.say(LINES.nudge);
+    this.say(LINES.silentGoodbye);
+    this.scheduleEnd();
+  }
+
+  // ---- Bookkeeping ----
+
+  private system(): string {
+    if (this.care) return `${this.basePrompt}\n\n${careInstructions(this.call.region)}`;
+    if (this.wrappingUp) return `${this.basePrompt}\n\nThe call is nearly out of time. Start letting it land: shorter answers, no new topics.`;
+    return this.basePrompt;
+  }
+
+  private messages(): Message[] {
+    // The API rejects empty text, which an interrupted turn can leave behind.
+    const out: Note[] = [];
+    for (const note of this.history) {
+      const content = note.content.filter((b) => b.type !== "text" || b.text.trim());
+      if (!content.length) continue;
+      const last = out.at(-1);
+      if (last?.role === note.role) last.content.push(...content);
+      else out.push({ role: note.role, content: [...content] });
+    }
+    return out;
+  }
+
+  private addUser(text: string): { text: string } {
+    this.flushResults();
+    const block = { type: "text" as const, text };
+    this.append("user", block);
+    return block;
+  }
+
+  private addNote(text: string): void {
+    this.addUser(`[station: ${text}]`);
+  }
+
+  private addAssistant(block: Block): void {
+    if (block.type !== "tool_use") this.flushResults();
+    this.append("assistant", block);
+  }
+
+  /** Every tool call must be answered before anyone speaks again. */
+  private flushResults(): void {
+    const results = this.pendingResults.splice(0);
+    for (const r of results) this.append("user", r);
+  }
+
+  private append(role: Note["role"], block: Block): void {
+    const last = this.history.at(-1);
+    if (last?.role === role) last.content.push(block);
+    else this.history.push({ role, content: [block] });
+  }
+
+  private speaking(text: string): void {
+    this.busyUntil = Math.max(Date.now(), this.busyUntil) + text.length * this.msPerChar;
+  }
+
+  private clearSong(): Track | null {
+    if (!this.song) return null;
+    clearTimeout(this.song.timer);
+    const { track } = this.song;
+    this.song = null;
+    return track;
+  }
+
+  private clearLimit(): void {
+    this.limitTimers.forEach(clearTimeout);
+    this.limitTimers = [];
+  }
+
+  private isClosed(): boolean { return this.phase === "closed"; }
+}

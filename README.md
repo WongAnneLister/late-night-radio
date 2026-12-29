@@ -1,0 +1,74 @@
+# Late Night Radio
+
+A real phone number. One AI host picks up. It talks with you, plays you a song that fits the night you're having, and knows you when you call again.
+
+There is one host and one line for the whole world. If someone else is on, you hold, like any call-in show.
+
+## What happens on a call
+
+1. The host answers, says it's an AI, and says it keeps notes.
+2. You talk. You can interrupt at any time.
+3. The host picks a song, tells you why, plays it, and comes back when it ends.
+4. After you hang up, the host writes short notes. Next time, the first line picks up from there.
+
+## How it works
+
+```
+Phone or browser  →  Twilio Voice  →  ConversationRelay (speech to text, text to speech)
+                          ↓ webhooks          ↕ WebSocket, text only
+                     src/app.ts  ────────  src/session.ts  ──→  language model
+                          ↓                     ↓
+                     src/line.ts            src/memory.ts → SQLite
+                     one line, one queue    notes per caller
+```
+
+| File | Job |
+|---|---|
+| `src/session.ts` | One call: turns, interruptions, songs, silence, time limit |
+| `src/persona.ts` | Who the host is, and every fixed line it says |
+| `src/safety.ts` | The care path |
+| `src/memory.ts`, `src/store.ts` | Notes after each call, and erasing them |
+| `src/line.ts` | One caller on air, the rest in order |
+| `src/app.ts` | Twilio webhooks, WebSocket, browser phone, station log |
+
+Songs play inside the same ConversationRelay session through its `play` message, so the call never leaves the conversation.
+
+## Run it
+
+Needs Node 22.18 or later.
+
+```
+npm install
+cp .env.example .env     # fill it in
+npm test                 # no accounts needed
+npm run chat             # talk to the host by typing; needs only a model key
+npm start                # the real thing
+```
+
+To connect a phone number, point its voice webhook at `PUBLIC_URL/voice` and its status callback at `PUBLIC_URL/voice/status`, both POST. The browser phone is at `/phone`. Its TwiML App uses the same `/voice` address. Step by step, in Chinese: [docs/setup.zh.md](docs/setup.zh.md).
+
+## Care
+
+People call late-night lines on bad nights. If a caller seems to be thinking about suicide or hurting themselves:
+
+- Phrases are checked in code on every turn, and the model can raise the same flag for what phrases miss.
+- The radio act stops. No songs, no time limit, no hanging up on them.
+- The host asks plainly if they're safe and gives a helpline for where they're calling from. If the model doesn't say it, the code does. If the model is down, fixed words take over.
+- The transcript of that call is not kept.
+
+This is a safety net on a radio show, not a crisis service. Phrase checks and models both miss things.
+
+## Privacy
+
+- Phone numbers are never stored. Callers are recognised by a keyed hash.
+- Every call opens by saying notes are kept. "Forget me" erases the notes, every stored call and the current one, after a yes.
+- Hidden numbers are never remembered.
+- Twilio keeps its own call logs, and the model provider processes what is said. "Forget me" doesn't reach those.
+
+## Music
+
+The six starter tracks are synthesized by `scripts/make-demo-tracks.ts` and covered by this repository's license. To add songs, put the files in `public/audio` and list them in `library.json` with their length, moods, license and source.
+
+## License
+
+MIT

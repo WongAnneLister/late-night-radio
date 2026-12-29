@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late Night Radio: browser phone</title>
+<style>
+  body { font: 17px/1.5 system-ui; background: #14161c; color: #e4e1d8; min-height: 100vh; margin: 0; display: grid; place-items: center; }
+  main { width: min(20rem, 88vw); }
+  h1 { font-size: 1.4rem; margin: 0 0 .3rem; }
+  label { display: block; margin: 1.2rem 0 .3rem; }
+  input, button { font: inherit; width: 100%; box-sizing: border-box; padding: .7rem; border-radius: .4rem; border: 1px solid #4a4f5e; background: #1e212a; color: inherit; }
+  button { margin-top: .8rem; background: #e8b465; color: #14161c; border: 0; font-weight: 600; cursor: pointer; }
+  button.end { background: #d96c5f; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #8fb8de; outline-offset: 2px; }
+</style>
+<main>
+  <h1>Late Night Radio</h1>
+  <p>This rings the same line as the phone number. The host will recognise this browser next time.</p>
+  <form>
+    <label for="pass">Passcode</label>
+    <input id="pass" type="password" autocomplete="current-password" required>
+    <button id="call">Call in</button>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+<script src="/phone/twilio.min.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let device = localStorage.getItem("device");
+  if (!device) {
+    device = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("device", device);
+  }
+  let active = null;
+  function idle(text) {
+    active = null;
+    $("status").textContent = text;
+    $("call").textContent = "Call in";
+    $("call").className = "";
+    $("call").disabled = false;
+  }
+  document.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (active) return active.disconnect();
+    $("call").disabled = true;
+    $("status").textContent = "Ringing...";
+    try {
+      const res = await fetch("/phone/token", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ passcode: $("pass").value, device }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      const phone = new Twilio.Device(body.token);
+      active = await phone.connect();
+      $("call").disabled = false;
+      $("call").textContent = "Hang up";
+      $("call").className = "end";
+      active.on("accept", () => { $("status").textContent = "On the line."; });
+      active.on("disconnect", () => { phone.destroy(); idle("Call ended."); });
+      active.on("error", (err) => { phone.destroy(); idle(err.message); });
+    } catch (err) {
+      idle(err.message || "Couldn't connect.");
+    }
+  });
+</script>
+</html>

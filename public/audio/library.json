@@ -1,0 +1,92 @@
+[
+  {
+    "id": "slow-tide",
+    "title": "Slow Tide",
+    "artist": "the station's own machine",
+    "file": "slow-tide.mp3",
+    "seconds": 44,
+    "moods": [
+      "slow",
+      "tired",
+      "soothing"
+    ],
+    "feel": "Long soft chords, barely moving, like breathing out.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  },
+  {
+    "id": "porch-light",
+    "title": "Porch Light",
+    "artist": "the station's own machine",
+    "file": "porch-light.mp3",
+    "seconds": 46,
+    "moods": [
+      "warm",
+      "homesick",
+      "soothing"
+    ],
+    "feel": "Warm plucked figure, someone left a light on for you.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  },
+  {
+    "id": "last-train",
+    "title": "Last Train, Empty Car",
+    "artist": "the station's own machine",
+    "file": "last-train.mp3",
+    "seconds": 45,
+    "moods": [
+      "lonely",
+      "sad",
+      "slow"
+    ],
+    "feel": "Minor and spare, a lot of space between notes.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  },
+  {
+    "id": "corner-store",
+    "title": "Corner Store, 2 A.M.",
+    "artist": "the station's own machine",
+    "file": "corner-store.mp3",
+    "seconds": 47,
+    "moods": [
+      "light",
+      "content",
+      "playful"
+    ],
+    "feel": "Easy shuffle with a small smile in it.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  },
+  {
+    "id": "small-hours",
+    "title": "Small Hours",
+    "artist": "the station's own machine",
+    "file": "small-hours.mp3",
+    "seconds": 47,
+    "moods": [
+      "anxious",
+      "calm",
+      "healing"
+    ],
+    "feel": "Steady and even, good when the head won't stop.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  },
+  {
+    "id": "windows-down",
+    "title": "Windows Down",
+    "artist": "the station's own machine",
+    "file": "windows-down.mp3",
+    "seconds": 47,
+    "moods": [
+      "upbeat",
+      "excited",
+      "hopeful"
+    ],
+    "feel": "Bright and moving, for good news.",
+    "license": "MIT, same as this repository",
+    "source": "scripts/make-demo-tracks.ts"
+  }
+]
