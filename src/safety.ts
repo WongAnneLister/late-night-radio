@@ -7,15 +7,25 @@ import type { Region } from "./identity.ts";
  * Edit the wording here; nothing else needs to change.
  */
 const RISK = [
-  /\bkill(ing)?\s+my\s?self\b/,
+  /\bkill(ed|ing)?\s+my\s?self\b/,
   /\bsuicid(e|al)\b/,
   /\b(end|ending|take|taking)\s+(my\s+(own\s+)?life|it\s+all)\b/,
-  /\b(want|wanna|wanted|ready|going|rather)\s+(to\s+)?(die|be\s+dead)\b(?!\s+(of|from)\s+(laugh|embarrass|bored))/,
+  /\b(want|wanna|wanted|ready|going|rather)\s+(to\s+)?(just\s+)?(die|be\s+dead)\b(?!\s+(of|from)\s+(laugh|embarrass|bored))/,
   /\bwish\s+i\s+(was|were)\s+(dead|never\s+born)\b/,
   /\b(don'?t|do\s+not)\s+(want|wanna)\s+(to\s+)?(live|be\s+alive|be\s+here|wake\s+up|exist)\b(?!\s+in\b)/,
   /\b(no|any)\s+(reason|point)\s+(to|in|for)\s+(liv(e|ing)|going\s+on|being\s+alive)\b/,
   /\b(better\s+off|happier)\s+(without\s+me|if\s+i\s+(was|were)\s+(dead|gone))\b/,
-  /\b(can'?t|cannot|can\s+not)\s+go\s+on\b/,
+  // "Can't go on", but not "can't go on vacation".
+  /\b(can'?t|cannot|can\s+not|couldn'?t)\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|your|this|that|any|another)\s+)?(?:\w+\s+)?(?:vacation|holiday|trip|date|tour|cruise|ride|hike|walk|run|bus|train|plane|flight|stage|air|leave|strike|diet|honeymoon|safari|instagram|facebook|tiktok|youtube|twitter|internet)s?\b)/,
+  /\bunaliv(e|ed|ing)\b|\bsewer\s?slide\b|\bkms\b/,
+  /\b(hang|hanging|shoot|shooting|drown|drowning|off|offing)\s+my\s?self\b(?!\s+(in|with)\s+(work|coffee|ice|chocolate))/,
+  /\bslit(ting)?\s+my\s+(wrists?|throat)\b/,
+  /\bjump(ing)?\s+(off|from)\s+(a|the|my|this|that)\s+(\w+\s+)?(bridge|roof|building|balcony|ledge|cliff)\b/,
+  /\b(tired|sick|done)\s+(of|with)\s+(living|life|being\s+alive|existing)\b/,
+  /\bno\s+longer\s+(want|wanna)\s+(to\s+)?(live|be\s+alive|be\s+here|exist)\b/,
+  /\b(never|not|won'?t|don'?t|didn'?t|wouldn'?t)\s+(have\s+to\s+)?wake\s+up\s+(again|tomorrow|in\s+the\s+morning|at\s+all|ever)\b/,
+  /\b(hope|wish)\s+i\s+(never|don'?t|didn'?t|won'?t|wouldn'?t)\s+(wake\s+up|exist)\b/,
+  /\b(want|wanna|wish\s+i\s+could)\s+(to\s+)?(just\s+)?(disappear|stop\s+existing|not\s+exist)\b/,
   /\bself[\s-]?harm/,
   /\b(hurt|hurting|harm|harming|cut|cutting)\s+my\s?self\b/,
   /\boverdos(e|ed|ing)\b/,
@@ -66,12 +76,26 @@ export const CARE_PRESENCE = [
   "I'm here. Even one word is fine.",
 ];
 
+/** "Forget me" still works in care mode, but a bare yes may be answering a different question, so it takes explicit words. */
+export const CARE_FORGET = {
+  offer: "And about my notes on you. If you want them gone, say, erase my notes, and they're gone for good. Either way, I'm still here.",
+  done: "Done. Everything I had on you is erased. I'm still right here with you.",
+};
+
+export function confirmsErasing(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'");
+  if (/\b(don'?t|do not|not|never|keep|wait|stop)\b/.test(t)) return false;
+  return /\b(erase|delete|remove|wipe)\s+(all\s+)?(of\s+)?(it|them|that|everything|(my|the|your|those|these)\s+(\w+\s+)?(notes?|data|info|information|calls?|records?|recordings?|history|file))\b/.test(t)
+    || /^\W*(yes|yeah|yep|please)\b.*\b(erase|delete|forget me)\b/.test(t);
+}
+
 export function careInstructions(region: Region): string {
   return `CARE MODE IS ON. The caller may be thinking about suicide or hurting themselves. This outranks everything above.
 - Drop the radio act. No songs, no jokes, no sign-off, no mention of time or other callers. The call limit is off.
 - First, one plain sentence that shows you heard what they actually said. Then ask one direct, calm question: are they safe right now, or are they thinking about killing themselves. Asking plainly does not make it worse.
 - Encourage them to contact a real person now, and offer to stay on while they do. What to tell them: "${crisisLine(region)}" Say it once clearly, and repeat it if they ask or if danger is close.
 - If they have a plan, the means with them, or have already hurt themselves: ask them to call emergency services now and to move away from the means or get to another person.
+- If they ask you to forget them or erase notes, answer the person first: it can also mean they want to disappear. The station tells them how to erase the notes. Never say it's done yourself.
 - Never discuss methods, never argue, never promise secrecy, never say you are a counselor or a human. Do not diagnose.
 - Two or three short sentences at a time, one question at most. If it was a misunderstanding, say you're glad you asked, and keep talking gently.`;
 }

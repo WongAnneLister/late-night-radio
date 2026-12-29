@@ -5,7 +5,7 @@ import type { Track } from "./library.ts";
 import type { Llm, Message, ToolUse } from "./llm.ts";
 import type { CallRecord, DrawerNote, Line, Listener } from "./store.ts";
 import { hostPrompt, LINES, opening, readBack, readNote, TOOLS } from "./persona.ts";
-import { CARE_FALLBACK, CARE_PRESENCE, careInstructions, crisisLine, mentionsCrisisLine, soundsAtRisk, soundsHeavy } from "./safety.ts";
+import { CARE_FALLBACK, CARE_FORGET, CARE_PRESENCE, careInstructions, confirmsErasing, crisisLine, mentionsCrisisLine, soundsAtRisk, soundsHeavy } from "./safety.ts";
 
 /** Messages we send to Twilio ConversationRelay. */
 export type Outbound =
@@ -72,6 +72,8 @@ export class CallSession {
   private played = new Set<string>();
   private care = false;
   private crisisLineGiven = false;
+  /** Erasing notes during care mode: "due" means the host still has to say how, "offered" that they've been told. */
+  private careForget: "no" | "due" | "offered" = "no";
   private wrappingUp = false;
   private timeUp = false;
   /** "open" while talking, "goodbye" once the last line is being spoken, "closed" after hangup. */
@@ -178,7 +180,12 @@ export class CallSession {
 
     // Risk is checked first, in code, whatever else is going on.
     if (soundsAtRisk(text)) this.openCareMode();
-    if (this.care) { await this.respond(); return; }
+    if (this.care) {
+      if (this.careForget === "offered" && confirmsErasing(text)) this.eraseInCare();
+      else if (FORGET.test(text)) this.careForget = "due";
+      await this.respond();
+      return;
+    }
 
     if (this.awaitingForget) {
       this.awaitingForget = false;
@@ -326,6 +333,10 @@ export class CallSession {
         this.openCareMode();
         reply("Care mode is on. Speak to the caller now.");
         again = true;
+      } else if (this.care && use.name === "forget_me") {
+        this.careForget = "due";
+        reply("The station will tell them how to erase the notes, right after you. Stay with the caller.");
+        again ||= !spoken.trim();
       } else if (this.care) {
         reply("Not available in care mode. Keep talking with the caller.", true);
         again ||= !spoken.trim();
@@ -435,6 +446,7 @@ export class CallSession {
     if (this.care) return;
     this.care = true;
     this.phase = "open";
+    if (this.awaitingForget) this.careForget = "due"; // They were in the middle of asking.
     this.awaitingForget = false;
     this.draft = null;
     this.dropCard();
@@ -447,9 +459,15 @@ export class CallSession {
 
   /** Makes sure the caller has been told where to reach a person, whatever the model said. */
   private finishCareTurn(): void {
-    if (!this.care || this.crisisLineGiven) return;
-    this.crisisLineGiven = true;
-    if (!this.crisisLineSaid()) this.say(crisisLine(this.call.region));
+    if (!this.care) return;
+    if (!this.crisisLineGiven) {
+      this.crisisLineGiven = true;
+      if (!this.crisisLineSaid()) this.say(crisisLine(this.call.region));
+    }
+    if (this.careForget !== "due") return;
+    const kept = this.call.listenerId !== null && !this.keepNothing;
+    this.careForget = kept ? "offered" : "no";
+    this.say(kept ? CARE_FORGET.offer : LINES.nothingToForget);
   }
 
   // ---- The cards ----
@@ -539,18 +557,31 @@ export class CallSession {
     this.say(LINES.confirmForget);
   }
 
-  private eraseCaller(): void {
+  private erase(): boolean {
     try {
       this.deps.forget(this.call.listenerId!);
     } catch (err) {
       console.error("[forget] failed:", err);
-      return this.say(LINES.forgetFailed);
+      return false;
     }
     this.keepNothing = true;
     // The notes were part of the prompt too.
     this.basePrompt = this.buildPrompt(null);
+    return true;
+  }
+
+  private eraseCaller(): void {
+    if (!this.erase()) return this.say(LINES.forgetFailed);
     this.say(LINES.forgotten);
     this.closeForTimeIfDue();
+  }
+
+  /** Says what happened, then the host carries on with the caller in the same turn. */
+  private eraseInCare(): void {
+    const done = this.erase();
+    if (done) this.careForget = "no";
+    this.say(done ? CARE_FORGET.done : LINES.forgetFailed);
+    this.addNote(`the notes ${done ? "are erased" : "could not be erased"} and the caller has been told. Don't repeat it. Go on caring for them.`);
   }
 
   // ---- Time and silence ----

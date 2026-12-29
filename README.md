@@ -70,6 +70,7 @@ People call late-night lines on bad nights. If a caller seems to be thinking abo
 - The radio act stops. No songs, no time limit, no hanging up on them.
 - The host asks plainly if they're safe and gives a helpline for where they're calling from. If the model doesn't say it, the code does. If the model is down, fixed words take over.
 - The transcript of that call is not kept.
+- "Forget me" still works. The host answers the person first, then says how: it takes the words "erase my notes", because a bare yes might be answering "are you hurting yourself?"
 
 This is a safety net on a radio show, not a crisis service. Phrase checks and models both miss things.
 

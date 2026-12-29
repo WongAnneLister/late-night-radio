@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CallSession, type Outbound, type SessionDeps } from "../src/session.ts";
 import { LINES } from "../src/persona.ts";
+import { CARE_FORGET } from "../src/safety.ts";
 import { emptyProfile, type Listener } from "../src/store.ts";
 import type { Region } from "../src/identity.ts";
 import { FakeLlm, show, tick, tracks, until, type Turn } from "./helpers.ts";
@@ -211,4 +212,32 @@ test("bracketed control-room talk from the model never goes on air", async () =>
   await tick(15);
   assert.match(sent.join(""), /Okay\. +Here we go\.$/);
   session.close();
+});
+
+test("forget me works in care mode: care first, explicit words to erase, then care goes on", async () => {
+  const c = call([{ text: "I hear you. Call 988. Are you safe?" }, { text: "I'm glad you said that. Are you with someone?" }, { text: "Okay." }, { text: "Stay with me." }]);
+  await c.hear("I want to die");
+  await c.hear("just forget me");
+  assert.ok(c.spoken().endsWith(`Are you with someone?${CARE_FORGET.offer}`));
+  await c.hear("yes");
+  assert.deepEqual(c.forgotten, [], "a bare yes may answer the other question");
+  await c.hear("erase my notes");
+  assert.equal(c.forgotten.length, 1);
+  assert.ok(c.spoken().endsWith(`${CARE_FORGET.done}Stay with me.`));
+  assert.ok(c.session.inCareMode);
+  c.session.close();
+});
+
+test("the model can raise forget me in care mode, and an unanswered request carries over into it", async () => {
+  const c = call([{ text: "I'm here. Call 988." }, { text: "Still here.", tools: [{ name: "forget_me" }] }]);
+  await c.hear("I want to die");
+  await c.hear("get rid of whatever you have on me");
+  assert.ok(c.spoken().endsWith(CARE_FORGET.offer));
+  c.session.close();
+  const mid = call([{ text: "I'm here. Call 988." }]);
+  await mid.hear("forget me");
+  await mid.hear("I want to die");
+  assert.ok(mid.spoken().endsWith(CARE_FORGET.offer));
+  assert.deepEqual(mid.forgotten, []);
+  mid.session.close();
 });
