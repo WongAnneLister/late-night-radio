@@ -10,7 +10,7 @@ import soundfile
 from kokoro_onnx import Kokoro
 
 models = pathlib.Path(sys.argv[1])
-voice = sys.argv[2] if len(sys.argv) > 2 else "am_michael"
+voice = sys.argv[2] if len(sys.argv) > 2 else "am_puck"
 here = pathlib.Path(__file__).resolve().parent
 out = here.parent / "public" / "audio" / "breaks"
 out.mkdir(parents=True, exist_ok=True)
@@ -18,12 +18,12 @@ kokoro = Kokoro(str(models / "kokoro-v1.0.int8.onnx"), str(models / "voices-v1.0
 
 done = []
 for line in json.loads((here / "breaks.json").read_text()):
-    samples, rate = kokoro.create(line["text"], voice=voice, speed=0.86, lang="en-us")
+    samples, rate = kokoro.create(line["text"], voice=voice, speed=0.94, lang="en-us")
     wav = out / "tmp.wav"
     soundfile.write(wav, samples, rate)
     file = out / f"{line['id']}.mp3"
-    # A little closer to the microphone, half a second of air on each side, even loudness.
-    tone = "highpass=f=70,bass=g=4:f=160,lowpass=f=9000,adelay=500,apad=pad_dur=0.7,loudnorm=I=-18:TP=-2"
+    # A little warmth, half a second of air on each side, even loudness.
+    tone = "highpass=f=75,equalizer=f=220:t=q:w=1:g=1.5,adelay=500,apad=pad_dur=0.7,loudnorm=I=-17:TP=-2"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-af", tone, "-ar", "24000", "-ac", "1", "-b:a", "64k", file], check=True)
     seconds = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]))
     wav.unlink()
