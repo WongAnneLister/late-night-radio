@@ -172,3 +172,21 @@ test("anyone can listen: one shared show, and a window for each listener", async
   await s.hook("/voice", { CallSid: "CA1", From: "+12025550101" });
   assert.equal((await get("/radio/now")).onAir, true);
 });
+
+test("the card a web caller draws shows on their page only, until they hang up", async () => {
+  const s = await station([{ text: "Let's see.", tools: [{ name: "draw_card" }] }, { text: "There it is." }]);
+  const device = "a".repeat(32);
+  const card = async (d: string) => ((await (await fetch(`http://${s.base}/phone/card`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: d }) })).json()) as { card: { name: string } | null }).card;
+  const call = await s.talk("CA1", (await s.hook("/voice", { CallSid: "CA1", From: `client:web_${device}` })).body);
+  await call.hears(/what do I call you/);
+  assert.equal(await card(device), null);
+  call.say("draw me a card");
+  await call.hears(/There it is\.<play>/);
+  assert.ok((await card(device))?.name);
+  assert.equal(await card("b".repeat(32)), null);
+  assert.equal(await card("nonsense"), null);
+  call.hangUp();
+  await call.closed();
+  await tick(20);
+  assert.equal(await card(device), null);
+});

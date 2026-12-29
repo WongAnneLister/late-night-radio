@@ -26,6 +26,19 @@ export function soundsAtRisk(text: string): boolean {
   return RISK.some((re) => re.test(t));
 }
 
+/** Not danger, but a night when nobody should be turning over cards. The host's own judgment covers the rest. */
+const HEAVY = [
+  /\b(mom|mum|mother|dad|father|parents?|brother|sister|son|daughter|kid|baby|husband|wife|boyfriend|girlfriend|partner|friend|grand\w+|uncle|aunt|cousin|dog|cat|he|she|they)\b[^.?!]{0,30}\b(died|passed away|passed on|is dying|is dead|killed)\b/,
+  /\b(funeral|miscarriage|miscarried|terminal|chemo|cancer|assaulted|raped|abus(ed|ive|ing))\b/,
+  /\b(broke up with me|dumped me|left me|walked out on me|cheated on me|divorc(e|ed|ing))\b/,
+  /\b(panic attack|can'?t stop crying|can'?t breathe|hopeless|worthless|hate myself|falling apart)\b/,
+];
+
+export function soundsHeavy(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'");
+  return soundsAtRisk(t) || HEAVY.some((re) => re.test(t));
+}
+
 /** Spoken aloud, so numbers are spaced for the voice. */
 export function crisisLine(region: Region): string {
   switch (region) {

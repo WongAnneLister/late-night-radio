@@ -16,6 +16,7 @@ import { crisisLine } from "./safety.ts";
 import { CallSession, type Inbound } from "./session.ts";
 import type { Store } from "./store.ts";
 import { Audience, buildProgramme, loadBreaks } from "./broadcast.ts";
+import { cardsDir, loadDeck, songFor, type Card } from "./deck.ts";
 import { checkMessage } from "./drawer.ts";
 import { adminPage } from "./admin.ts";
 
@@ -40,6 +41,9 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
   const sessions = new Set<{ session: CallSession; ws: WebSocket }>();
   const saving = new Set<Promise<void>>();
   /** Who is behind each answered call, held only until the call ends. */
+  const deck = loadDeck();
+  /** The card a caller drew, shown on their own page until the call ends. */
+  const dealt = new Map<string, Card>();
   const callers = new Map<string, { listenerId: string | null; region: Region }>();
 
   const line = new PhoneLine({
@@ -52,6 +56,7 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.get("/health", (_req, res) => { res.json({ ok: true, onAir: line.busy, waiting: line.waiting }); });
+  app.use("/cards", express.static(cardsDir, { index: false, maxAge: "1h" }));
   app.use("/audio", express.static(audioDir, { index: false, maxAge: "1h" }));
 
   // ---- Twilio webhooks ----
@@ -82,7 +87,7 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
       events: "speaker-events",
       ...(config.tts.provider ? { ttsProvider: config.tts.provider } : {}),
       ...(config.tts.voice ? { voice: config.tts.voice } : {}),
-      hints: [config.show.host, config.show.station, "forget me", ...tracks.map((t) => t.title)].join(","),
+      hints: [config.show.host, config.show.station, "forget me", "draw me a card", ...tracks.map((t) => t.title)].join(","),
     });
     relay.parameter({ name: "token", value: token });
     return twiml;
@@ -215,7 +220,9 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
           leave: (text, songId) => store.leaveNote(caller.listenerId!, text, songId),
           heard: (noteId) => store.noteHeard(noteId, caller.listenerId),
         },
+        deck: { cards: deck, show: (card) => { if (caller.listenerId) dealt.set(caller.listenerId, card); } },
         onFinished: (record) => {
+          if (caller.listenerId) dealt.delete(caller.listenerId);
           store.endAirtime(airtime);
           if (!record) return;
           const job = memory.remember(record).finally(() => saving.delete(job));
@@ -251,7 +258,18 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
     });
   });
 
+  // Cards anyone may turn over on the page. The Stranger isn't among them: notes are only read to callers.
+  const shown = (card: Card) => ({ id: card.id, name: card.name, line: card.line, song: card.note ? null : songFor(card, tracks).title });
+  app.get("/radio/cards", (_req, res) => { res.json(deck.filter((c) => !c.note).map(shown)); });
+
   // ---- Browser softphone ----
+
+  // Asked by the page during a call. Only the browser that placed the call knows its device id.
+  app.post("/phone/card", express.json({ limit: "2kb" }), (req, res) => {
+    const id = listenerIdFor(`client:web_${String(req.body?.device ?? "")}`, config.identitySecret);
+    const card = id && dealt.get(id);
+    res.set("Cache-Control", "no-store").json({ card: card ? { ...shown(card), song: null } : null });
+  });
 
   app.get("/phone/twilio.min.js", (_req, res) => {
     res.sendFile(voiceSdk);

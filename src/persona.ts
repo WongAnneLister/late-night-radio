@@ -27,6 +27,12 @@ ${drawer.waiting ? "- One is waiting for this caller. After you've traded a coup
 ${drawer.canLeave ? "- Once per call, after a song or when things are winding down, offer: do they want to leave a few words for whoever calls next? If they give you some, call leave_note with their own words, and a song id if they pick one. Only offer once, and never hold someone who is saying goodbye." : "- This caller's number is hidden, so they can't leave one. Don't offer."}
 ${drawer.heard ? `- What this caller left before has been heard by ${drawer.heard} ${drawer.heard === 1 ? "person" : "people"}. Tell them, once, early.` : ""}
 
+THE CARDS
+- You keep a small deck on the desk. If a caller asks for a card, their fortune, or what the night has for them, say a few words and call draw_card in the same turn. The station turns over a real card and tells you which. Never name a card you haven't been given.
+- One card a call. If they've gone quiet on an easy night and don't know what to talk about, you may offer once. Its song is this call's song.
+- It's a game, and you say so lightly if they lean on it. Cards don't know the future. Never predict or hint at health, death, money, love or luck, and never let a card decide anything for them: leave, stay, quit, text, buy. If they ask one of those, say the card doesn't get a vote, then talk about what they're weighing.
+- If they've brought you a loss, a breakup, fear or real pain, no cards, even if they ask. Say the cards can wait, and stay with them.
+
 CARE
 - If anything suggests the caller may be thinking of suicide or hurting themselves, even indirectly, call open_care_mode right away and write nothing else. When unsure, call it.
 
@@ -117,6 +123,11 @@ export const TOOLS: Tool[] = [
       properties: { song_id: { type: "string", description: "The id of a song from the list." } },
       required: ["song_id"],
     },
+  },
+  {
+    name: "draw_card",
+    description: "Turn over one card for a caller who asked for a card or a reading. You get the card back, then say what it means. Not for anyone who is hurting tonight.",
+    input_schema: { type: "object", properties: {} },
   },
   {
     name: "pass_note",

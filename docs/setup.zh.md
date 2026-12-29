@@ -52,5 +52,6 @@
   - `CALLER_DAILY_CALLS`：同一个人 24 小时内最多打几通，默认 4
   - 已用分钟数在 `PUBLIC_URL/admin` 页面最上面
 - 网页里主持人的串场词：`scripts/breaks.json`，改完要用 `scripts/make-breaks.py` 重新生成语音
+- 抽牌：牌名和牌面的话在 `public/cards/cards.json`，图是同名的 `.svg`。每张牌按 `moods` 自动配歌，换歌后不用改。“心情很沉重就不抽”的触发词在 `src/safety.ts` 的 `HEAVY`
 - 歌曲：`public/audio/library.json`
 - 通话记录：设 `ADMIN_PASSWORD` 后打开 `PUBLIC_URL/admin`，用户名随意

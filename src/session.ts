@@ -1,10 +1,11 @@
 import type { ShowConfig } from "./config.ts";
+import { drawFrom, songFor, type Card } from "./deck.ts";
 import type { Region } from "./identity.ts";
 import type { Track } from "./library.ts";
 import type { Llm, Message, ToolUse } from "./llm.ts";
 import type { CallRecord, DrawerNote, Line, Listener } from "./store.ts";
 import { hostPrompt, LINES, opening, readBack, readNote, TOOLS } from "./persona.ts";
-import { CARE_FALLBACK, CARE_PRESENCE, careInstructions, crisisLine, mentionsCrisisLine, soundsAtRisk } from "./safety.ts";
+import { CARE_FALLBACK, CARE_PRESENCE, careInstructions, crisisLine, mentionsCrisisLine, soundsAtRisk, soundsHeavy } from "./safety.ts";
 
 /** Messages we send to Twilio ConversationRelay. */
 export type Outbound =
@@ -36,6 +37,8 @@ export type SessionDeps = {
     leave: (text: string, songId: string | null) => void;
     heard: (noteId: number) => void;
   };
+  /** The cards, and where to show the one that was turned over. */
+  deck?: { cards: Card[]; show: (card: Card) => void; random?: () => number };
   /** Runs once, when the call is over. Null when nothing may be kept. */
   onFinished: (record: Omit<CallRecord, "summary"> | null) => void;
   /** Speech rate used to guess when a line has finished playing. Tests set it to 0. */
@@ -79,6 +82,9 @@ export class CallSession {
   private waitingNote: DrawerNote | null;
   /** A message the caller wants to leave: being checked (no text yet), or read back and awaiting their yes. */
   private draft: { text: string | null; songId: string | null } | null = null;
+  /** One card a call. "due" from the draw until its song or note has started. */
+  private card: { card: Card; track: Track | null; due: boolean } | null = null;
+  private heavy = false;
   private keepNothing: boolean;
   private startedAt = Date.now();
   private basePrompt: string;
@@ -163,6 +169,8 @@ export class CallSession {
     if (this.silenceTimer) clearTimeout(this.silenceTimer);
     if (this.endTimer) clearTimeout(this.endTimer);
     this.generation?.abort();
+    this.dropCard();
+    this.heavy ||= soundsHeavy(text);
     this.busyUntil = Date.now();
     const cutSong = this.clearSong();
     if (cutSong) this.addNote(`the caller spoke over "${cutSong.title}", so it stopped.`);
@@ -251,12 +259,20 @@ export class CallSession {
 
     let toolUses: ToolUse[] = [];
     let failed = false;
+    let bracket = false;
     try {
       const result = await this.deps.llm.stream({
         system: this.system(), messages: this.messages(), tools: TOOLS, signal: ctrl.signal,
         onText: (delta) => {
           if (ctrl.signal.aborted) return;
-          const token = delta.replace(/[*_#`~]/g, "").replace(/\p{Extended_Pictographic}/gu, "");
+          // Control-room notes come in square brackets, and the model sometimes writes its own. Never on air.
+          const spoken = [...delta].filter((c) => {
+            if (c === "[") bracket = true;
+            const keep = !bracket;
+            if (c === "]") bracket = false;
+            return keep;
+          }).join("");
+          const token = spoken.replace(/[*_#`~]/g, "").replace(/\p{Extended_Pictographic}/gu, "");
           if (!token) return;
           block.text += token;
           this.deps.send({ type: "text", token, last: false });
@@ -277,14 +293,21 @@ export class CallSession {
     if (block.text) this.deps.send({ type: "text", token: "", last: true });
     this.speaking(block.text);
 
+    if (failed && this.card?.due && !this.care) {
+      if (!block.text.trim()) this.say(`${this.card.card.name}. ${this.card.card.line}`);
+      this.finishCard();
+      return true;
+    }
     if (failed) {
       if (!block.text.trim()) this.say(this.care ? CARE_FALLBACK : this.phase === "goodbye" ? LINES.timeGoodbye : LINES.trouble);
       this.finishCareTurn();
       return true;
     }
-    if (!toolUses.length) this.playIfAnnounced(block.text);
+    const cardWasDue = this.card?.due;
+    if (!toolUses.length && !cardWasDue) this.playIfAnnounced(block.text);
     const again = this.runTools(toolUses, block.text);
     if (again && depth < 2) return this.respond(depth + 1);
+    if (cardWasDue) this.finishCard();
     this.finishCareTurn();
     if (this.phase === "open") this.watchSilence();
     return true;
@@ -306,6 +329,12 @@ export class CallSession {
       } else if (this.care) {
         reply("Not available in care mode. Keep talking with the caller.", true);
         again ||= !spoken.trim();
+      } else if (this.card?.due && (use.name === "play_song" || use.name === "pass_note" || use.name === "draw_card")) {
+        reply("The card is on the table, and the station is about to play what it brings.");
+      } else if (use.name === "draw_card") {
+        const refusal = this.whyNoCard();
+        reply(refusal ?? this.drawCard(), refusal !== null);
+        again = true;
       } else if (use.name === "play_song") {
         const track = this.deps.tracks.find((t) => t.id === use.input.song_id);
         if (!track) {
@@ -408,6 +437,7 @@ export class CallSession {
     this.phase = "open";
     this.awaitingForget = false;
     this.draft = null;
+    this.dropCard();
     this.clearLimit();
     this.clearSong();
     if (this.endTimer) clearTimeout(this.endTimer);
@@ -420,6 +450,40 @@ export class CallSession {
     if (!this.care || this.crisisLineGiven) return;
     this.crisisLineGiven = true;
     if (!this.crisisLineSaid()) this.say(crisisLine(this.call.region));
+  }
+
+  // ---- The cards ----
+
+  private whyNoCard(): string | null {
+    if (!this.deps.deck) return "There are no cards tonight. Just keep talking.";
+    if (this.heavy) return "Not tonight: they've told you about something that really hurts. Don't draw. Say in a few words that the cards can wait, and stay with what they told you.";
+    if (this.card) return `One card a night, and theirs was ${this.card.card.name}. Tell them so, lightly.`;
+    return null;
+  }
+
+  /** Turns a card over and tells the host what to say about it. */
+  private drawCard(): string {
+    const { cards, show, random } = this.deps.deck!;
+    const card = drawFrom(cards, this.waitingNote !== null, random);
+    const track = card.note ? null : songFor(card, this.deps.tracks, this.played);
+    this.card = { card, track, due: true };
+    show(card);
+    return `The card is ${card.name}. It says: "${card.line}" Now speak, two or three short sentences: name the card, then what it has to do with the night they've told you about, in your own words. If they haven't told you much, keep it to what the card says. No prediction, no yes or no, no advice on a decision, and don't tie it to health or money even if they asked about that. `
+      + (track
+        ? `End by saying this card has a song, and name it: ${track.title}. Then stop. It starts by itself: don't call play_song, don't explain how it starts, don't ask a question.`
+        : "End by saying this card comes with somebody's words. A stranger's note is read by itself right after you: don't guess what it says, don't mention the station, don't ask a question.");
+  }
+
+  private finishCard(): void {
+    if (!this.card?.due || this.care || this.phase !== "open") return this.dropCard();
+    this.card.due = false;
+    if (this.card.track) this.play(this.card.track);
+    else if (this.waitingNote) this.passNote(this.waitingNote);
+  }
+
+  /** The caller moved on before its song or note started. The card still counts as theirs. */
+  private dropCard(): void {
+    if (this.card) this.card.due = false;
   }
 
   // ---- The drawer ----

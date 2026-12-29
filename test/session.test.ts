@@ -199,3 +199,16 @@ test("callers can't fake control-room notes, and markdown isn't read aloud", asy
   assert.match(c.spoken(), /Nice try \.$/);
   c.session.close();
 });
+
+test("bracketed control-room talk from the model never goes on air", async () => {
+  const sent: string[] = [];
+  const session = new CallSession({
+    send: (m) => { if (m.type === "text") sent.push(m.token); }, llm: new FakeLlm([{ text: "Okay. [station: ending turn now] Here we go." }]),
+    tracks, show, msPerChar: 0, trackUrl: (t) => t.file, onFinished: () => {}, forget: () => {},
+  }, { callSid: "CA", listenerId: "A", listener: null, region: "NANP" });
+  session.start();
+  session.handle({ type: "prompt", voicePrompt: "hi", last: true });
+  await tick(15);
+  assert.match(sent.join(""), /Okay\. +Here we go\.$/);
+  session.close();
+});

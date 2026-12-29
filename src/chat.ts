@@ -2,6 +2,7 @@
  * To be a second caller: npm run chat -- +12025550199 */
 import { createInterface } from "node:readline";
 import { config } from "./config.ts";
+import { loadDeck } from "./deck.ts";
 import { checkMessage } from "./drawer.ts";
 import { listenerIdFor } from "./identity.ts";
 import { loadLibrary } from "./library.ts";
@@ -32,6 +33,7 @@ const session = new CallSession({
     leave: (text, songId) => store.leaveNote(listenerId, text, songId),
     heard: (noteId) => store.noteHeard(noteId, listenerId),
   },
+  deck: { cards: loadDeck(), show: (card) => process.stdout.write(`\n[ ${card.name} ]\n`) },
   send: (msg) => {
     if (msg.type === "text") {
       if (timing && msg.token.trim()) { process.stdout.write(`(${Date.now() - asked} ms) `); timing = false; }

@@ -25,6 +25,17 @@
   button:disabled { opacity: .55; cursor: default; }
   input { width: 100%; border: 2px solid var(--soft); background: var(--dark); color: var(--ink); }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .tonight { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 20px; align-items: center; margin-top: 1.6rem; perspective: 900px; }
+  .tonight h2 { font-size: 1.45rem; line-height: 1.2; font-weight: 400; margin: 0 0 .4rem; }
+  .tonight p { margin: 0 0 .5rem; } .tonight small { display: block; font-size: .92rem; color: var(--soft); }
+  .card { position: relative; aspect-ratio: 5 / 7; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.3, .1, .2, 1); }
+  .card > * { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 9px; overflow: hidden; border: 5px solid var(--ink); }
+  .card .face { transform: rotateY(180deg); background: var(--ink); display: flex; flex-direction: column; color: #37151f; }
+  .card img { flex: 1; min-height: 0; width: 100%; object-fit: cover; border-radius: 4px; }
+  .card span { font-size: .8rem; line-height: 1.1; text-align: center; padding: 6px 2px 2px; }
+  .card .back { background: radial-gradient(circle at 50% 50%, var(--lit) 0 12%, transparent 12.5%), repeating-radial-gradient(circle at 50% 50%, var(--brick) 0 9px, var(--brick-dark) 9px 18px); }
+  .card.up { transform: rotateY(180deg); }
+  .words { transition: opacity .5s .5s; } .card:not(.up) + .words { opacity: 0; transition: none; }
   form { margin-top: 1.2rem; } form label { display: block; margin-bottom: .3rem; } form .row { margin-top: 12px; }
   #status { margin: 1rem 0 0; min-height: 1.5em; }
   .fine { color: var(--soft); font-size: .92rem; margin: 1.4rem 0 0; }
@@ -49,7 +60,7 @@
     .talk { background: var(--sky); max-width: none; width: 100%; padding: 24px 20px 40px; align-self: stretch; }
     .now { margin: 1rem 0; min-height: 5.4em; }
   }
-  @media (prefers-reduced-motion: reduce) { .w { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .w, .card, .words { transition: none; } }
 </style>
 <main>
   <section class="talk">
@@ -59,12 +70,17 @@
     <div class="row">
       <button id="tune">Tune in</button>
       <button id="call" class="line" disabled>Call the host</button>
+      <button id="draw" class="line" hidden>Turn over a card</button>
     </div>
     <form id="ask" hidden>
       <label for="pass">Passcode from whoever sent you here</label>
       <input id="pass" type="password" autocomplete="off" required>
       <div class="row"><button>Call</button><button type="button" class="line" id="cancel">Not now</button></div>
     </form>
+    <div class="tonight" id="tonight" hidden>
+      <div class="card" id="card" aria-hidden="true"><div class="back"></div><div class="face"><img id="art" alt=""><span id="cardname"></span></div></div>
+      <div class="words" aria-live="polite"><h2 id="cardtitle"></h2><p id="cardline"></p><small id="cardsong"></small></div>
+    </div>
     <p id="status" role="status"></p>
     <p class="fine" id="fine">The host is an AI. It speaks English and keeps notes on calls; say "forget me" to erase them. Calls are private: listeners only hear the show.</p>
   </section>
@@ -176,6 +192,45 @@
     check();
   });
 
+  // ---- A card for tonight ----
+  // One a night, and a night runs from noon to noon. It's a game: the draw is chance and predicts nothing.
+  const night = () => new Date(Date.now() - 12 * 3600e3).toDateString();
+  let deck = [];
+  async function reveal(card, how) {
+    $("draw").hidden = true;
+    $("card").className = "card";
+    $("tonight").hidden = false;
+    $("art").src = `/cards/${card.id}.svg`;
+    try { await $("art").decode(); } catch {}
+    if (how !== "seen") await new Promise((r) => setTimeout(r, 450));
+    $("cardname").textContent = $("cardtitle").textContent = card.name;
+    $("cardline").textContent = card.line;
+    $("cardsong").textContent = how === "call" ? "The host is turning this one over for you." : `It goes with ${card.song}. Just a card, it doesn't know the future.`;
+    $("card").classList.add("up");
+  }
+  async function dealer() {
+    try { deck = await (await fetch("/radio/cards")).json(); } catch { return; }
+    const [when, id] = (store.get("card") || "").split("|");
+    const mine = when === night() && deck.find((c) => c.id === id);
+    if (mine) reveal(mine, "seen"); else $("draw").hidden = !deck.length;
+  }
+  $("draw").addEventListener("click", () => {
+    const card = deck[Math.floor(Math.random() * deck.length)];
+    store.set("card", `${night()}|${card.id}`);
+    reveal(card);
+  });
+  // During a call, the card the host turns over turns over here too.
+  function watchCards() {
+    let seen = "";
+    const timer = setInterval(async () => {
+      if (!call) return clearInterval(timer);
+      try {
+        const { card } = await (await fetch("/phone/card", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device }) })).json();
+        if (card && card.id !== seen) { seen = card.id; reveal(card, "call"); }
+      } catch {}
+    }, 1200);
+  }
+
   // ---- Calling in ----
   let resume = false;
   const dropped = (err) => err.code === 31401 || err.code === 31402
@@ -211,6 +266,7 @@
       const placed = await phone.connect();
       if (over) return;
       call = placed;
+      watchCards();
       call.on("accept", () => { clearTimeout(slow); say("You're connected. If the line is busy, you'll hear music until it's your turn."); });
       call.on("disconnect", () => end("Call ended."));
       call.on("cancel", () => end("Call ended."));
@@ -237,6 +293,7 @@
         break;
       } catch { say("Can't reach the station. Trying again."); await new Promise((r) => setTimeout(r, 4000)); }
     }
+    dealer();
     await check();
     setInterval(check, 10000);
     setInterval(() => { if (!tuned && items.length && offset !== null) show(at().i); }, 1000);

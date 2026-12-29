@@ -1,0 +1,89 @@
+[
+  {
+    "id": "lit-window",
+    "name": "The Lit Window",
+    "line": "Somebody else is up too. You're not the only light on tonight.",
+    "moods": [
+      "lonely",
+      "sad",
+      "warm"
+    ]
+  },
+  {
+    "id": "night-river",
+    "name": "The Night River",
+    "line": "You don't have to cross it tonight. Sitting on the bank counts.",
+    "moods": [
+      "slow",
+      "tired",
+      "soothing"
+    ]
+  },
+  {
+    "id": "last-bus",
+    "name": "The Last Bus",
+    "line": "It left without you, and the street went quiet. You can walk. It's a nice night for it.",
+    "moods": [
+      "sad",
+      "slow",
+      "lonely"
+    ]
+  },
+  {
+    "id": "umbrella",
+    "name": "The Umbrella",
+    "line": "The rain isn't your fault, and it isn't your job to stop it. Just stay dry.",
+    "moods": [
+      "anxious",
+      "calm",
+      "healing"
+    ]
+  },
+  {
+    "id": "open-road",
+    "name": "The Open Road",
+    "line": "Nothing out there needs an answer before morning. Roll the window down.",
+    "moods": [
+      "upbeat",
+      "excited",
+      "hopeful"
+    ]
+  },
+  {
+    "id": "kettle",
+    "name": "The Kettle",
+    "line": "Small and warm, and it only takes a few minutes. Do one kind thing for yourself.",
+    "moods": [
+      "warm",
+      "homesick",
+      "soothing"
+    ]
+  },
+  {
+    "id": "puddle-moon",
+    "name": "The Moon in a Puddle",
+    "line": "Something good, in a place nobody looks. Check near your feet.",
+    "moods": [
+      "light",
+      "content",
+      "playful"
+    ]
+  },
+  {
+    "id": "spare-key",
+    "name": "The Spare Key",
+    "line": "There's a door that's always open to you. Tonight you're allowed to be let in.",
+    "moods": [
+      "homesick",
+      "warm",
+      "hopeful"
+    ]
+  },
+  {
+    "id": "stranger",
+    "name": "The Stranger",
+    "line": "Somebody you'll never meet was thinking of you.",
+    "moods": [],
+    "note": true
+  }
+]

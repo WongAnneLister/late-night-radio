@@ -10,11 +10,18 @@ There is one host and one line for the whole world. If someone else is on, you h
 2. You talk. You can interrupt at any time.
 3. The host picks a song, tells you why, plays it, and comes back when it ends.
 4. You can leave a few kind words and a song for the strangers who call after you. The host passes them on, with no name, and tells you when someone has heard them.
-5. After you hang up, the host writes short notes. Next time, the first line picks up from there.
+5. Say "draw me a card" and the host turns one over. Each card brings a song, or a stranger's note. If you called from the web page, it turns over there too.
+6. After you hang up, the host writes short notes. Next time, the first line picks up from there.
 
 ## Listening in
 
 Open the station's page and tap Tune in. Everyone hears the same show at the same moment: songs, and the host between them. Each lit window in the building is somebody listening. The sign lights up while the host is on the phone, but calls are never broadcast. A button calls the host from the browser.
+
+Anyone on the page can also turn over one card a night, without calling.
+
+## The cards
+
+Nine cards, drawn at random. It's a game: no predictions, no yes or no, no say in health, money or anyone's decisions. The host won't draw for someone who is grieving or hurting. Phrases for that are checked in code, and the host's own judgment covers the rest. The deck is `public/cards/cards.json`. A card finds its song by mood, so changing the songs doesn't break it.
 
 ## How it works
 
@@ -34,6 +41,7 @@ Phone or browser  →  Twilio Voice  →  ConversationRelay (speech to text, tex
 | `src/safety.ts` | The care path |
 | `src/memory.ts`, `src/store.ts` | Notes after each call, and erasing them |
 | `src/drawer.ts` | Checks what callers leave for each other |
+| `src/deck.ts`, `public/cards` | The cards, the draw, and the song each one brings |
 | `src/line.ts` | One caller on air, the rest in order |
 | `src/broadcast.ts`, `public/index.html` | The show on the web page, and who's listening |
 | `src/app.ts` | Twilio webhooks, WebSocket, browser phone, station log |
