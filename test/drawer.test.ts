@@ -30,7 +30,7 @@ test("a note travels from one caller to the next, and the author hears about it"
   const store = new Store(":memory:");
   const a = call(store, "A", [leave("You'll sleep eventually.")]);
   await a.hear("tell them they'll sleep eventually");
-  assert.match(a.spoken(), /You'll sleep eventually\." And then Slow Tide\. Good to go\?$/);
+  assert.match(a.spoken(), /You'll sleep eventually\." And then Slow Tide\. Say yes, and I'll save it for them\.$/);
   assert.equal(store.noteFor("B"), null, "nothing is kept before a yes");
   await a.hear("yes");
   assert.ok(a.spoken().endsWith(LINES.noteSaved));

@@ -86,7 +86,7 @@ export function opening(show: ShowConfig, listener: Listener | null, canRemember
 }
 
 export const readBack = (text: string, song?: string) =>
-  `Here's what I'll read to people who call after you, no name on it. "${text}"${song ? ` And then ${song}.` : ""} Good to go?`;
+  `Here's what I'll read to people who call after you, no name on it. "${text}"${song ? ` And then ${song}.` : ""} Say yes, and I'll save it for them.`;
 
 export const readNote = (text: string, song?: string) =>
   `Somebody who called before you left this for whoever came after. "${text}"${song ? ` They wanted you to hear this one. ${song}.` : ""}`;
@@ -99,20 +99,20 @@ export const NOTICE = {
 };
 
 export const LINES = {
-  confirmForget: "I can erase everything I have on you. Your name, my notes, every call, this one too, and anything you left for others. It can't be undone. Do you want me to do it?",
+  confirmForget: "I can erase everything I have on you. Your name, my notes, every call, this one too, and anything you left for others. It can't be undone. Say yes to erase it, or no to keep it.",
   yesOrNo: "Just so I get this right. Yes to erase it, or no to keep it?",
   forgotten: "Done. It's all gone, and I'm not keeping this call either. We can still talk, though.",
   forgetFailed: "Something went wrong and I couldn't erase it. Please try me again in a minute.",
   nothingToForget: "There's nothing to erase. I'm not keeping any notes on this call.",
-  keep: "Okay. I'll hold on to it.",
+  keep: "Okay. I'll keep your notes.",
   nudge: "Still there? No rush. I like the quiet too.",
   silentGoodbye: "I think the night got you. Sleep well, and call me again.",
   timeGoodbye: "That's our time. Call me again. I want to hear how it goes.",
   noteCheck: "Hold on, let me write that down.",
-  noteSaved: "It's in the drawer. Somebody out there gets that.",
-  noteDropped: "Okay. That one stays between us.",
+  noteSaved: "Saved. I'll read it to somebody who calls after you.",
+  noteDropped: "Okay. I won't save it.",
   noteRefused: "I can't pass that one along. If you want to leave something else, something you'd want to hear at this hour, I'm listening.",
-  noteFailed: "The pen gave out on me and I didn't get that. Sorry. We can try again in a bit.",
+  noteFailed: "Sorry, that didn't save. We can try again in a bit.",
   offAir: "The station has gone quiet for now. Try again tomorrow, the light will be on.",
   enoughToday: "You and I have talked plenty today. Call me tomorrow, I want to hear the next part.",
   trouble: "Sorry, the line crackled and I lost you for a second. Say that again?",
