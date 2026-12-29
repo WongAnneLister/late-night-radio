@@ -9,7 +9,8 @@ There is one host and one line for the whole world. If someone else is on, you h
 1. The host answers, says it's an AI, and says it keeps notes.
 2. You talk. You can interrupt at any time.
 3. The host picks a song, tells you why, plays it, and comes back when it ends.
-4. After you hang up, the host writes short notes. Next time, the first line picks up from there.
+4. You can leave a few kind words and a song for the strangers who call after you. The host passes them on, with no name, and tells you when someone has heard them.
+5. After you hang up, the host writes short notes. Next time, the first line picks up from there.
 
 ## How it works
 
@@ -28,6 +29,7 @@ Phone or browser  →  Twilio Voice  →  ConversationRelay (speech to text, tex
 | `src/persona.ts` | Who the host is, and every fixed line it says |
 | `src/safety.ts` | The care path |
 | `src/memory.ts`, `src/store.ts` | Notes after each call, and erasing them |
+| `src/drawer.ts` | Checks what callers leave for each other |
 | `src/line.ts` | One caller on air, the rest in order |
 | `src/app.ts` | Twilio webhooks, WebSocket, browser phone, station log |
 
@@ -63,6 +65,7 @@ This is a safety net on a radio show, not a crisis service. Phrase checks and mo
 - Phone numbers are never stored. Callers are recognised by a keyed hash.
 - Every call opens by saying notes are kept. "Forget me" erases the notes, every stored call and the current one, after a yes.
 - Transcripts are deleted after 30 days. The host's short notes stay until "forget me".
+- A message left for later callers is checked, read back, and kept only after a yes. "Forget me" erases it too.
 - Hidden numbers are never remembered.
 - Twilio keeps its own call logs, and the model provider processes what is said. "Forget me" doesn't reach those.
 

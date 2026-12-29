@@ -13,6 +13,7 @@ import type { Llm } from "./llm.ts";
 import { Memory } from "./memory.ts";
 import { CallSession, type Inbound } from "./session.ts";
 import type { Store } from "./store.ts";
+import { checkMessage } from "./drawer.ts";
 import { adminPage } from "./admin.ts";
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
@@ -176,6 +177,13 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
         send: (out) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(out)); },
         llm, tracks, show: config.show, trackUrl, msPerChar,
         forget: (id) => memory.forget(id),
+        drawer: {
+          waiting: store.noteFor(caller.listenerId),
+          timesHeard: caller.listenerId ? store.timesHeard(caller.listenerId) : 0,
+          check: (message) => checkMessage(llm, message),
+          leave: (text, songId) => store.leaveNote(caller.listenerId!, text, songId),
+          heard: (noteId) => store.noteHeard(noteId, caller.listenerId),
+        },
         onFinished: (record) => {
           if (!record) return;
           const job = memory.remember(record).finally(() => saving.delete(job));

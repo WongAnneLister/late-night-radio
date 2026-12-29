@@ -26,6 +26,9 @@ export type CallRecord = {
   transcript: Line[];
 };
 
+/** A few words one caller left for the strangers after them. */
+export type DrawerNote = { id: number; text: string; songId: string | null };
+
 export const emptyProfile = (): Profile => ({
   name: "", recent: "", mood: "", topics: [], likedSongs: [], avoid: [], nextOpening: "",
 });
@@ -51,6 +54,12 @@ export class Store {
         care_mode INTEGER NOT NULL, summary TEXT NOT NULL, transcript TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS calls_by_listener ON calls(listener_id);
+      CREATE TABLE IF NOT EXISTS drawer (
+        id INTEGER PRIMARY KEY, author_id TEXT NOT NULL, text TEXT NOT NULL, song_id TEXT, left_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS drawer_heard (
+        note_id INTEGER NOT NULL REFERENCES drawer(id) ON DELETE CASCADE, listener_id TEXT, heard_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -81,9 +90,43 @@ export class Store {
     }
   }
 
-  /** Erases the profile and every stored call. */
+  /** Erases the profile, every stored call, and anything they left for others. */
   forget(listenerId: string): void {
-    this.db.prepare("DELETE FROM listeners WHERE id = ?").run(listenerId);
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM listeners WHERE id = ?").run(listenerId);
+      this.db.prepare("DELETE FROM drawer WHERE author_id = ?").run(listenerId);
+      this.db.prepare("UPDATE drawer_heard SET listener_id = NULL WHERE listener_id = ?").run(listenerId);
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  leaveNote(authorId: string, text: string, songId: string | null): void {
+    this.db.prepare("INSERT INTO drawer (author_id, text, song_id, left_at) VALUES (?, ?, ?, ?)").run(authorId, text, songId, Date.now());
+  }
+
+  /** The note fewest people have heard, oldest first. Never the caller's own, never one they've had. */
+  noteFor(listenerId: string | null): DrawerNote | null {
+    const row = this.db.prepare(`
+      SELECT d.id, d.text, d.song_id FROM drawer d
+      WHERE d.author_id IS NOT ?1
+        AND NOT EXISTS (SELECT 1 FROM drawer_heard h WHERE h.note_id = d.id AND h.listener_id = ?1)
+      ORDER BY (SELECT COUNT(*) FROM drawer_heard h WHERE h.note_id = d.id), d.left_at LIMIT 1
+    `).get(listenerId) as Record<string, any> | undefined;
+    return row ? { id: row.id, text: row.text, songId: row.song_id } : null;
+  }
+
+  noteHeard(noteId: number, listenerId: string | null): void {
+    this.db.prepare("INSERT INTO drawer_heard VALUES (?, ?, ?)").run(noteId, listenerId, Date.now());
+  }
+
+  /** How many callers have heard what this person left. */
+  timesHeard(authorId: string): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM drawer_heard h JOIN drawer d ON d.id = h.note_id WHERE d.author_id = ?").get(authorId);
+    return (row as { n: number }).n;
   }
 
   /** Drops call records older than this. The notes on the caller stay. */

@@ -1,6 +1,8 @@
-/** Talk to the host by typing, with no phone and no Twilio. Memory works too: run it twice. */
+/** Talk to the host by typing, with no phone and no Twilio. Memory works too: run it twice.
+ * To be a second caller: npm run chat -- +12025550199 */
 import { createInterface } from "node:readline";
 import { config } from "./config.ts";
+import { checkMessage } from "./drawer.ts";
 import { listenerIdFor } from "./identity.ts";
 import { loadLibrary } from "./library.ts";
 import { MessagesLlm } from "./llm.ts";
@@ -24,6 +26,12 @@ let done = false;
 const session = new CallSession({
   llm, tracks: loadLibrary(), show: config.show, trackUrl: (t) => t.file,
   forget: (id) => memory.forget(id),
+  drawer: {
+    waiting: store.noteFor(listenerId), timesHeard: store.timesHeard(listenerId),
+    check: (message) => checkMessage(llm, message),
+    leave: (text, songId) => store.leaveNote(listenerId, text, songId),
+    heard: (noteId) => store.noteHeard(noteId, listenerId),
+  },
   send: (msg) => {
     if (msg.type === "text") {
       if (timing && msg.token.trim()) { process.stdout.write(`(${Date.now() - asked} ms) `); timing = false; }

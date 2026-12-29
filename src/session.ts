@@ -2,8 +2,8 @@ import type { ShowConfig } from "./config.ts";
 import type { Region } from "./identity.ts";
 import type { Track } from "./library.ts";
 import type { Llm, Message, ToolUse } from "./llm.ts";
-import type { CallRecord, Line, Listener } from "./store.ts";
-import { hostPrompt, LINES, opening, TOOLS } from "./persona.ts";
+import type { CallRecord, DrawerNote, Line, Listener } from "./store.ts";
+import { hostPrompt, LINES, opening, readBack, readNote, TOOLS } from "./persona.ts";
 import { CARE_FALLBACK, CARE_PRESENCE, careInstructions, crisisLine, mentionsCrisisLine, soundsAtRisk } from "./safety.ts";
 
 /** Messages we send to Twilio ConversationRelay. */
@@ -27,6 +27,15 @@ export type SessionDeps = {
   show: ShowConfig;
   trackUrl: (track: Track) => string;
   forget: (listenerId: string) => void;
+  /** Notes callers leave for each other. */
+  drawer?: {
+    waiting: DrawerNote | null;
+    timesHeard: number;
+    /** The words as they may be read on air, or null if they may not. */
+    check: (message: string) => Promise<string | null>;
+    leave: (text: string, songId: string | null) => void;
+    heard: (noteId: number) => void;
+  };
   /** Runs once, when the call is over. Null when nothing may be kept. */
   onFinished: (record: Omit<CallRecord, "summary"> | null) => void;
   /** Speech rate used to guess when a line has finished playing. Tests set it to 0. */
@@ -66,6 +75,10 @@ export class CallSession {
   private phase: "open" | "goodbye" | "closed" = "open";
   private repliedDuringGoodbye = false;
   private awaitingForget = false;
+  private callerTurns = 0;
+  private waitingNote: DrawerNote | null;
+  /** A message the caller wants to leave: being checked (no text yet), or read back and awaiting their yes. */
+  private draft: { text: string | null; songId: string | null } | null = null;
   private keepNothing: boolean;
   private startedAt = Date.now();
   private basePrompt: string;
@@ -78,7 +91,16 @@ export class CallSession {
     this.call = call;
     this.keepNothing = call.listenerId === null;
     this.msPerChar = deps.msPerChar ?? 62;
-    this.basePrompt = hostPrompt(deps.show, deps.tracks, call.listener, new Date());
+    this.waitingNote = deps.drawer?.waiting ?? null;
+    this.basePrompt = this.buildPrompt(call.listener);
+  }
+
+  private buildPrompt(listener: Listener | null): string {
+    return hostPrompt(this.deps.show, this.deps.tracks, listener, new Date(), {
+      waiting: this.waitingNote !== null,
+      heard: this.keepNothing ? 0 : this.deps.drawer?.timesHeard ?? 0,
+      canLeave: !!this.deps.drawer && !this.keepNothing,
+    });
   }
 
   get inCareMode(): boolean { return this.care; }
@@ -158,7 +180,15 @@ export class CallSession {
       this.awaitingForget = true;
       return this.say(LINES.yesOrNo);
     }
-    if (FORGET.test(text)) return this.askToForget();
+    if (FORGET.test(text)) { this.draft = null; return this.askToForget(); }
+    if (this.draft) {
+      const { text: words, songId } = this.draft;
+      this.draft = null;
+      const answer = words === null ? null : readsAsYes(text);
+      if (answer === true) return this.saveNote(words!, songId);
+      if (answer === false && text.split(/\s+/).length <= 5) { this.say(LINES.noteDropped); return this.closeForTimeIfDue(); }
+      this.addNote("the note for later callers is not saved yet. If they changed the words, call leave_note again with the new version. Otherwise just answer them.");
+    }
 
     if (this.phase === "goodbye") {
       if (this.repliedDuringGoodbye) return this.scheduleEnd();
@@ -166,6 +196,9 @@ export class CallSession {
       this.addNote("you already said goodbye and the line is closing. Answer in one short sentence, no question.");
       if (await this.respond()) this.scheduleEnd();
       return;
+    }
+    if (++this.callerTurns === 3 && this.waitingNote) {
+      this.addNote("the drawer note is still waiting. If this is an ordinary, light enough call, answer them in a few words and pass it on now with pass_note. If they have told you about a loss, a breakup, fear or real pain, ignore this and stay with them.");
     }
     await this.respond();
   }
@@ -285,6 +318,26 @@ export class CallSession {
             this.play(track);
           });
         }
+      } else if (use.name === "pass_note") {
+        const note = this.waitingNote;
+        if (!note) {
+          reply("Nothing is waiting for this caller.", true);
+          again ||= !spoken.trim();
+        } else {
+          reply("The station is reading the note to the caller now.");
+          after.push(() => this.passNote(note));
+        }
+      } else if (use.name === "leave_note") {
+        if (!this.deps.drawer || this.keepNothing) {
+          reply("This caller can't leave a note, because nothing from this call is kept.", true);
+          again = true;
+        } else {
+          reply("The station is checking it, and will read it back and ask them to confirm.");
+          after.push(() => {
+            if (!spoken.trim()) this.say(LINES.noteCheck);
+            void this.draftNote(String(use.input.message ?? ""), String(use.input.song_id ?? ""));
+          });
+        }
       } else if (use.name === "forget_me") {
         reply("The station is asking the caller to confirm.");
         after.push(() => this.askToForget());
@@ -354,6 +407,7 @@ export class CallSession {
     this.care = true;
     this.phase = "open";
     this.awaitingForget = false;
+    this.draft = null;
     this.clearLimit();
     this.clearSong();
     if (this.endTimer) clearTimeout(this.endTimer);
@@ -366,6 +420,47 @@ export class CallSession {
     if (!this.care || this.crisisLineGiven) return;
     this.crisisLineGiven = true;
     if (!this.crisisLineSaid()) this.say(crisisLine(this.call.region));
+  }
+
+  // ---- The drawer ----
+
+  private passNote(note: DrawerNote): void {
+    this.waitingNote = null;
+    this.deps.drawer!.heard(note.id);
+    this.basePrompt = this.buildPrompt(this.keepNothing ? null : this.call.listener);
+    const track = this.deps.tracks.find((t) => t.id === note.songId);
+    this.say(readNote(note.text, track?.title));
+    if (track) this.play(track);
+  }
+
+  private async draftNote(message: string, songId: string): Promise<void> {
+    const draft = { text: null as string | null, songId: this.deps.tracks.some((t) => t.id === songId) ? songId : null };
+    this.draft = draft;
+    let failed = false;
+    try {
+      draft.text = await this.deps.drawer!.check(message.replace(/[[\]]/g, " "));
+    } catch (err) {
+      console.error(`[call ${this.call.callSid}] could not check a note:`, (err as Error).message);
+      failed = true;
+    }
+    if (this.draft !== draft || this.isClosed()) return; // The caller moved on, or care mode opened.
+    if (draft.text === null) {
+      this.draft = null;
+      this.say(failed ? LINES.noteFailed : LINES.noteRefused);
+      return this.closeForTimeIfDue();
+    }
+    this.say(readBack(draft.text, this.deps.tracks.find((t) => t.id === draft.songId)?.title));
+  }
+
+  private saveNote(text: string, songId: string | null): void {
+    try {
+      this.deps.drawer!.leave(text, songId);
+      this.say(LINES.noteSaved);
+    } catch (err) {
+      console.error("[drawer] save failed:", err);
+      this.say(LINES.noteFailed);
+    }
+    this.closeForTimeIfDue();
   }
 
   // ---- Forgetting ----
@@ -389,7 +484,7 @@ export class CallSession {
     }
     this.keepNothing = true;
     // The notes were part of the prompt too.
-    this.basePrompt = hostPrompt(this.deps.show, this.deps.tracks, null, new Date());
+    this.basePrompt = this.buildPrompt(null);
     this.say(LINES.forgotten);
     this.closeForTimeIfDue();
   }
@@ -401,7 +496,7 @@ export class CallSession {
   }
 
   private async closeForTime(): Promise<void> {
-    if (this.care || this.phase !== "open" || this.song || this.awaitingForget) return; // A song finishes first.
+    if (this.care || this.phase !== "open" || this.song || this.awaitingForget || this.draft) return; // A song finishes first.
     if (this.generation || this.busyUntil > Date.now()) {
       this.limitTimers.push(setTimeout(() => void this.closeForTime(), 500));
       return;
@@ -434,6 +529,7 @@ export class CallSession {
   private onSilence(): void {
     if (this.phase !== "open" || this.song || this.generation) return;
     this.silences++;
+    this.draft = null; // No yes, no note.
     if (this.care) {
       if (this.silences > MAX_CARE_CHECKINS) {
         // Nobody has spoken for many minutes. Leave the number behind before letting go of the line.
@@ -451,7 +547,7 @@ export class CallSession {
 
   private system(): string {
     if (this.care) return `${this.basePrompt}\n\n${careInstructions(this.call.region)}`;
-    if (this.wrappingUp) return `${this.basePrompt}\n\nThe call is nearly out of time. Start letting it land: shorter answers, no new topics.`;
+    if (this.wrappingUp) return `${this.basePrompt}\n\nThe call is nearly out of time. Start letting it land: shorter answers, no new topics. If you haven't offered the drawer yet and they can leave a note, this is the moment.`;
     return this.basePrompt;
   }
 
