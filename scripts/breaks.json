@@ -1,0 +1,18 @@
+[
+  { "id": "ident", "text": "You're listening to Late Night Radio. One host, one line, and whoever else is still up." },
+  { "id": "slow-tide-in", "before": "slow-tide", "text": "This next one barely moves. You don't have to either. Slow Tide." },
+  { "id": "whos-up", "text": "I'm Marlowe. I'm an A.I., so I don't sleep. That's my excuse. What's yours?" },
+  { "id": "porch-light-in", "before": "porch-light", "text": "Here's Porch Light. For anyone who's a long way from the place they mean when they say home." },
+  { "id": "line-open", "text": "There's a phone line here, and it only fits one person at a time. If you feel like talking, press the button. If you don't, stay anyway." },
+  { "id": "last-train-in", "before": "last-train", "text": "Last Train, Empty Car. You know the one. You get a whole row to yourself, and you still sit by the window." },
+  { "id": "small-thing", "text": "Small assignment. Drink some water. That's it. That's the whole assignment." },
+  { "id": "corner-store-in", "before": "corner-store", "text": "This is Corner Store, 2 A.M. Bright lights, bad coffee, and somehow, exactly what you needed." },
+  { "id": "quiet", "text": "I like this part of the night. Nobody expects anything from you until morning." },
+  { "id": "small-hours-in", "before": "small-hours", "text": "If your head won't stop, borrow this one. It keeps very steady time. Small Hours." },
+  { "id": "drawer", "text": "When people call, some of them leave a few words for the next stranger. I keep those in a drawer. Call in, and I might have one for you." },
+  { "id": "windows-down-in", "before": "windows-down", "text": "If you got good news today and there was nobody awake to tell, this one is for you. Windows Down." },
+  { "id": "ident-two", "text": "Late Night Radio. Still here. So are you, apparently." },
+  { "id": "not-fixed", "text": "Whatever it is, you don't have to fix it tonight. It'll still be there tomorrow, and you'll be better at it." },
+  { "id": "window", "text": "Every lit window on your screen is somebody listening right now. You can't see them. But you can count them." },
+  { "id": "first-words", "text": "If you want to call but don't know what to say, just tell me what you can see from where you're sitting. We'll go from there." }
+]

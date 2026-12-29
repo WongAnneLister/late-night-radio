@@ -62,8 +62,12 @@ export const config = {
 
 export type ShowConfig = typeof config.show;
 
+/** False means radio only: people can listen, but nobody can call. */
+export const phoneConfigured = !!(config.twilio.accountSid || config.twilio.authToken);
+
 /** Refuse to start a public phone line with a missing secret. */
 export function assertServerConfig(): void {
+  if (!phoneConfigured) return;
   const missing: string[] = [];
   if (!config.publicUrl.startsWith("https://")) missing.push("PUBLIC_URL (must start with https://)");
   if (!config.twilio.authToken) missing.push("TWILIO_AUTH_TOKEN");

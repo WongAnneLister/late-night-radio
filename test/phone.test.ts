@@ -121,7 +121,7 @@ test("softphone needs the passcode, the log needs the password", async () => {
   assert.equal(payload.grants.identity, `web_${"a".repeat(32)}`);
   assert.equal((await fetch(`http://${s.base}/admin`)).status, 401);
   assert.equal((await fetch(`http://${s.base}/admin`, { headers: { authorization: `Basic ${Buffer.from("a:pw").toString("base64")}` } })).status, 200);
-  assert.equal((await fetch(`http://${s.base}/phone`)).status, 200);
+  assert.equal((await fetch(`http://${s.base}/`)).status, 200);
   assert.equal((await fetch(`http://${s.base}/phone/twilio.min.js`)).status, 200);
   assert.equal((await fetch(`http://${s.base}/audio/slow-tide.mp3`)).headers.get("content-type"), "audio/mpeg");
 });
@@ -152,4 +152,23 @@ test("one person can't use up the line, and forgetting them keeps the minutes", 
   assert.match((await s.hook("/voice", { CallSid: "CA3", From: "+12025550199" })).body, /ConversationRelay/);
   s.store.forget(listenerIdFor("+12025550101", "s".repeat(32))!);
   assert.equal(s.store.airtimeMinutes(), 1);
+});
+
+test("anyone can listen: one shared show, and a window for each listener", async () => {
+  const s = await station();
+  const get = async (path: string) => (await fetch(`http://${s.base}${path}`)).json() as Promise<any>;
+  const { items } = await get("/radio/programme");
+  assert.ok(items.length > 2);
+  for (const kind of ["host", "song"]) {
+    const file = items.find((i: any) => i.kind === kind).file;
+    assert.equal((await fetch(`http://${s.base}/audio/${file}`)).status, 200, file);
+  }
+  const a = await get(`/radio/now?listening=${"a".repeat(32)}`);
+  const b = await get(`/radio/now?listening=${"b".repeat(32)}`);
+  assert.deepEqual([a.you, b.you, b.windows], [0, 1, [0, 1]]);
+  assert.ok(Math.abs(a.position - b.position) < 1);
+  const peek = await get("/radio/now");
+  assert.deepEqual([peek.you, peek.windows.length, peek.onAir], [null, 2, false]);
+  await s.hook("/voice", { CallSid: "CA1", From: "+12025550101" });
+  assert.equal((await get("/radio/now")).onAir, true);
 });

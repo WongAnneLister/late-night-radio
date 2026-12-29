@@ -1,0 +1,104 @@
+[
+  {
+    "id": "ident",
+    "text": "You're listening to Late Night Radio. One host, one line, and whoever else is still up.",
+    "file": "breaks/ident.mp3",
+    "seconds": 7.51
+  },
+  {
+    "id": "slow-tide-in",
+    "before": "slow-tide",
+    "text": "This next one barely moves. You don't have to either. Slow Tide.",
+    "file": "breaks/slow-tide-in.mp3",
+    "seconds": 5.9
+  },
+  {
+    "id": "whos-up",
+    "text": "I'm Marlowe. I'm an A.I., so I don't sleep. That's my excuse. What's yours?",
+    "file": "breaks/whos-up.mp3",
+    "seconds": 6.89
+  },
+  {
+    "id": "porch-light-in",
+    "before": "porch-light",
+    "text": "Here's Porch Light. For anyone who's a long way from the place they mean when they say home.",
+    "file": "breaks/porch-light-in.mp3",
+    "seconds": 7.46
+  },
+  {
+    "id": "line-open",
+    "text": "There's a phone line here, and it only fits one person at a time. If you feel like talking, press the button. If you don't, stay anyway.",
+    "file": "breaks/line-open.mp3",
+    "seconds": 10.92
+  },
+  {
+    "id": "last-train-in",
+    "before": "last-train",
+    "text": "Last Train, Empty Car. You know the one. You get a whole row to yourself, and you still sit by the window.",
+    "file": "breaks/last-train-in.mp3",
+    "seconds": 9.29
+  },
+  {
+    "id": "small-thing",
+    "text": "Small assignment. Drink some water. That's it. That's the whole assignment.",
+    "file": "breaks/small-thing.mp3",
+    "seconds": 6.43
+  },
+  {
+    "id": "corner-store-in",
+    "before": "corner-store",
+    "text": "This is Corner Store, 2 A.M. Bright lights, bad coffee, and somehow, exactly what you needed.",
+    "file": "breaks/corner-store-in.mp3",
+    "seconds": 8.02
+  },
+  {
+    "id": "quiet",
+    "text": "I like this part of the night. Nobody expects anything from you until morning.",
+    "file": "breaks/quiet.mp3",
+    "seconds": 6.82
+  },
+  {
+    "id": "small-hours-in",
+    "before": "small-hours",
+    "text": "If your head won't stop, borrow this one. It keeps very steady time. Small Hours.",
+    "file": "breaks/small-hours-in.mp3",
+    "seconds": 7.37
+  },
+  {
+    "id": "drawer",
+    "text": "When people call, some of them leave a few words for the next stranger. I keep those in a drawer. Call in, and I might have one for you.",
+    "file": "breaks/drawer.mp3",
+    "seconds": 10.58
+  },
+  {
+    "id": "windows-down-in",
+    "before": "windows-down",
+    "text": "If you got good news today and there was nobody awake to tell, this one is for you. Windows Down.",
+    "file": "breaks/windows-down-in.mp3",
+    "seconds": 8.5
+  },
+  {
+    "id": "ident-two",
+    "text": "Late Night Radio. Still here. So are you, apparently.",
+    "file": "breaks/ident-two.mp3",
+    "seconds": 5.4
+  },
+  {
+    "id": "not-fixed",
+    "text": "Whatever it is, you don't have to fix it tonight. It'll still be there tomorrow, and you'll be better at it.",
+    "file": "breaks/not-fixed.mp3",
+    "seconds": 8.16
+  },
+  {
+    "id": "window",
+    "text": "Every lit window on your screen is somebody listening right now. You can't see them. But you can count them.",
+    "file": "breaks/window.mp3",
+    "seconds": 8.59
+  },
+  {
+    "id": "first-words",
+    "text": "If you want to call but don't know what to say, just tell me what you can see from where you're sitting. We'll go from there.",
+    "file": "breaks/first-words.mp3",
+    "seconds": 8.64
+  }
+]

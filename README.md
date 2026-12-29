@@ -12,6 +12,10 @@ There is one host and one line for the whole world. If someone else is on, you h
 4. You can leave a few kind words and a song for the strangers who call after you. The host passes them on, with no name, and tells you when someone has heard them.
 5. After you hang up, the host writes short notes. Next time, the first line picks up from there.
 
+## Listening in
+
+Open the station's page and tap Tune in. Everyone hears the same show at the same moment: songs, and the host between them. Each lit window in the building is somebody listening. The sign lights up while the host is on the phone, but calls are never broadcast. A button calls the host from the browser.
+
 ## How it works
 
 ```
@@ -31,6 +35,7 @@ Phone or browser  →  Twilio Voice  →  ConversationRelay (speech to text, tex
 | `src/memory.ts`, `src/store.ts` | Notes after each call, and erasing them |
 | `src/drawer.ts` | Checks what callers leave for each other |
 | `src/line.ts` | One caller on air, the rest in order |
+| `src/broadcast.ts`, `public/index.html` | The show on the web page, and who's listening |
 | `src/app.ts` | Twilio webhooks, WebSocket, browser phone, station log |
 
 Songs play inside the same ConversationRelay session through its `play` message, so the call never leaves the conversation.
@@ -44,10 +49,10 @@ npm install
 cp .env.example .env     # fill it in
 npm test                 # no accounts needed
 npm run chat             # talk to the host by typing; needs only a model key
-npm start                # the real thing
+npm start                # the station at http://localhost:3000; the phone line opens once Twilio is set up
 ```
 
-To connect a phone number, point its voice webhook at `PUBLIC_URL/voice` and its status callback at `PUBLIC_URL/voice/status`, both POST. The browser phone is at `/phone`. Its TwiML App uses the same `/voice` address. Step by step, in Chinese: [docs/setup.zh.md](docs/setup.zh.md).
+To connect a phone number, point its voice webhook at `PUBLIC_URL/voice` and its status callback at `PUBLIC_URL/voice/status`, both POST. The page at `/` can place calls too. Its TwiML App uses the same `/voice` address. Step by step, in Chinese: [docs/setup.zh.md](docs/setup.zh.md).
 
 ## Care
 
@@ -75,7 +80,7 @@ Airtime is capped per day, in total, and per caller (`DAILY_MINUTES`, `TOTAL_MIN
 
 ## Music
 
-The six starter tracks are synthesized by `scripts/make-demo-tracks.ts` and covered by this repository's license. To add songs, put the files in `public/audio` and list them in `library.json` with their length, moods, license and source.
+The six starter tracks are synthesized by `scripts/make-demo-tracks.ts` and covered by this repository's license. The host's lines between songs are recorded by `scripts/make-breaks.py` with the open Kokoro voice model. To add songs, put the files in `public/audio` and list them in `library.json` with their length, moods, license and source.
 
 ## License
 

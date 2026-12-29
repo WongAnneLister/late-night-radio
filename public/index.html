@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late Night Radio</title>
+<meta name="description" content="One AI radio host, one phone line, and everyone else still awake. Listen in, or call.">
+<style>
+  :root { color-scheme: dark; --sky: #2b1428; --glow: #6b2f45; --brick: #58242b; --brick-dark: #401a24; --dark: #2a121d; --lit: #ffe39a; --ink: #fff1dc; --soft: #e0bfb4; --red: #ff5a45; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; background: linear-gradient(var(--sky), var(--glow)); background-attachment: fixed; color: var(--ink); font: 17px/1.5 Georgia, "Iowan Old Style", serif; overflow-x: clip; }
+  main { min-height: 100%; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(20px, 5vw, 80px); padding-inline: max(5vw, 16px); }
+  .talk { align-self: center; padding-block: 32px; max-width: 30rem; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.3rem); line-height: 1.05; font-weight: 400; margin: 0 0 .6rem; }
+  p { margin: 0 0 1rem; }
+  .now { min-height: 6.2em; margin: 1.6rem 0; }
+  .now small { display: block; font-size: .95rem; color: var(--soft); }
+  .now strong { display: block; font-weight: 400; font-size: 1.45rem; line-height: 1.3; }
+  .now.host strong { font-style: italic; font-size: 1.2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  button, input { font: inherit; min-height: 48px; border-radius: 6px; padding: 0 1.2rem; }
+  button { cursor: pointer; border: 2px solid var(--lit); background: var(--lit); color: #37151f; }
+  button.line { background: transparent; color: var(--ink); border-color: var(--soft); }
+  button.end { background: var(--red); border-color: var(--red); color: #2a0d10; }
+  button:disabled { opacity: .55; cursor: default; }
+  input { width: 100%; border: 2px solid var(--soft); background: var(--dark); color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  form { margin-top: 1.2rem; } form label { display: block; margin-bottom: .3rem; } form .row { margin-top: 12px; }
+  #status { margin: 1rem 0 0; min-height: 1.5em; }
+  .fine { color: var(--soft); font-size: .92rem; margin: 1.4rem 0 0; }
+  [hidden] { display: none !important; }
+
+  .house { align-self: end; display: flex; flex-direction: column; align-items: center; padding-top: 24px; }
+  .sign { position: relative; font: 700 clamp(1.1rem, 2.6vw, 1.9rem)/1 "Arial Narrow", "Helvetica Neue", Arial, sans-serif; letter-spacing: .06em; padding: .5em .8em; border: 4px solid #1c0b14; border-radius: 6px; background: #3b1620; color: #8d4a4c; margin-bottom: 26px; }
+  .sign::before, .sign::after { content: ""; position: absolute; top: 100%; height: 32px; width: 5px; background: #1c0b14; left: 18%; }
+  .sign::after { left: auto; right: 18%; }
+  .sign.on { background: var(--red); color: #fff6e6; box-shadow: 0 0 60px 6px #ff5a4577; }
+  .roof { width: 104%; height: 16px; background: #7a353a; border-radius: 3px 3px 0 0; }
+  .wall { width: 100%; background: linear-gradient(100deg, var(--brick) 62%, var(--brick-dark) 62%); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(9px, 1.5vw, 20px); padding: clamp(14px, 2.2vw, 30px); padding-bottom: 0; }
+  .w { aspect-ratio: 3 / 4; background: var(--dark); border-bottom: 5px solid #7a353a; position: relative; transition: background .8s; }
+  .w::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#1c0b14, #1c0b14) 50% / 2px 100% no-repeat, linear-gradient(#1c0b14, #1c0b14) 0 45% / 100% 2px no-repeat; opacity: .6; }
+  .w.lit { background: linear-gradient(#ffe9ae, #f3b563); }
+  .w.me { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .studio { grid-column: 3 / span 3; grid-row: 1 / span 2; background: linear-gradient(#ffe9ae, #ef9f5d); border-bottom: 7px solid #7a353a; }
+  .studio svg { display: block; width: 100%; height: 100%; }
+  @media (max-width: 720px) {
+    main { grid-template-columns: minmax(0, 1fr); gap: 0; padding-inline: 0; }
+    .house { order: -1; padding: 16px 28px 0; height: 44vh; height: 44svh; overflow: hidden; justify-content: flex-start; }
+    .talk { background: var(--sky); max-width: none; width: 100%; padding: 24px 20px 40px; align-self: stretch; }
+    .now { margin: 1rem 0; min-height: 5.4em; }
+  }
+  @media (prefers-reduced-motion: reduce) { .w { transition: none; } }
+</style>
+<main>
+  <section class="talk">
+    <h1 id="station">Late Night Radio</h1>
+    <p>One host, one phone line, and everyone else who's still up.</p>
+    <div class="now" id="now"><small>Playing now</small><strong id="title">&nbsp;</strong><small id="by"></small></div>
+    <div class="row">
+      <button id="tune">Tune in</button>
+      <button id="call" class="line" disabled>Call the host</button>
+    </div>
+    <form id="ask" hidden>
+      <label for="pass">Passcode from whoever sent you here</label>
+      <input id="pass" type="password" autocomplete="off" required>
+      <div class="row"><button>Call</button><button type="button" class="line" id="cancel">Not now</button></div>
+    </form>
+    <p id="status" role="status"></p>
+    <p class="fine" id="fine">The host is an AI. It speaks English and keeps notes on calls; say "forget me" to erase them. Calls are private: listeners only hear the show.</p>
+  </section>
+  <section class="house" aria-hidden="true">
+    <div class="sign" id="sign">ON AIR</div>
+    <div class="roof"></div>
+    <div class="wall" id="wall"></div>
+  </section>
+</main>
+<audio id="player" preload="auto"></audio>
+<script src="/phone/twilio.min.js" defer></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const hex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  // The device id is how the host recognises this browser on the phone. The listening id is new for every visit.
+  let device = store.get("device");
+  if (!device) store.set("device", device = hex());
+  const visit = hex();
+  // A link like https://station/#code=open-sesame saves friends from typing the passcode.
+  let code = new URLSearchParams(location.hash.slice(1)).get("code") || store.get("code") || "";
+
+  const player = $("player");
+  let items = [], loop = 0, offset = null, index = -1;
+  let tuned = false, call = null, phoneOpen = false, said = "";
+
+  // ---- The building ----
+  const COLS = 7, ROWS = 9, spots = [];
+  $("wall").innerHTML = `<div class="studio"><svg viewBox="0 0 120 110" preserveAspectRatio="xMidYMax slice">
+    <path d="M14 0v14h26L27 0z" fill="#8d3b3a"/><path d="M8 14h38l6 14H2z" fill="#b5503f"/>
+    <path d="M44 110c0-22 8-32 24-32s26 10 26 32z" fill="#5b2330"/><circle cx="68" cy="60" r="17" fill="#5b2330"/>
+    <path d="M50 60a18 18 0 0 1 36 0" fill="none" stroke="#2a121d" stroke-width="5"/><rect x="45" y="56" width="9" height="17" rx="4" fill="#2a121d"/><rect x="82" y="56" width="9" height="17" rx="4" fill="#2a121d"/>
+    <path d="M24 110V82l16-12" fill="none" stroke="#2a121d" stroke-width="4"/><rect x="36" y="60" width="11" height="19" rx="5.5" fill="#2a121d" transform="rotate(-38 41 69)"/>
+    <rect y="100" width="120" height="10" fill="#2a121d"/></svg></div>` + "<div class=\"w\"></div>".repeat(COLS * ROWS - 6);
+  spots.push(...document.querySelectorAll(".w"));
+  // Spread people around the building, nearest floors first.
+  const upper = spots.slice(0, 22), order = upper.map((_, i) => upper[(i * 9 + 4) % 22]).concat(spots.slice(22).map((_, i, a) => a.length ? spots[22 + (i * 11 + 3) % a.length] : null));
+  function paint(windows, you) {
+    const lit = new Set(windows.map((n) => order[n]));
+    spots.forEach((w) => { w.className = lit.has(w) ? "w lit" : "w"; });
+    if (you !== null && order[you]) order[you].classList.add("me");
+  }
+
+  // ---- The show ----
+  const clock = () => performance.now() / 1000;
+  function at() {
+    let t = (clock() + offset) % loop;
+    for (let i = 0; i < items.length; i++) { if (t < items[i].seconds) return { i, t }; t -= items[i].seconds; }
+    return { i: 0, t: 0 };
+  }
+  function show(i) {
+    const it = items[i];
+    $("now").className = it.kind === "host" ? "now host" : "now";
+    $("now").firstElementChild.textContent = it.kind === "host" ? "The host" : "Playing now";
+    $("title").textContent = it.title;
+    $("by").textContent = it.by && `by ${it.by}`;
+    if (tuned && "mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: it.kind === "host" ? "The host" : it.title, artist: $("station").textContent });
+  }
+  function play(i, t) {
+    index = i;
+    show(i);
+    player.src = "/audio/" + items[i].file.split("/").map(encodeURIComponent).join("/");
+    if (t > 1) player.addEventListener("loadedmetadata", () => { player.currentTime = Math.min(t, player.duration || t); }, { once: true });
+    return player.play();
+  }
+  function catchUp() { const { i, t } = at(); return play(i, t); }
+  player.addEventListener("ended", () => {
+    if (!tuned) return;
+    // Follow this browser's own playback from item to item, and jump only if it has drifted from the station.
+    const next = (index + 1) % items.length, now = at();
+    const early = now.i === index && items[index].seconds - now.t < 3;
+    (early || (now.i === next && now.t < 3) ? play(next, 0) : catchUp()).catch(() => {});
+  });
+  player.addEventListener("error", () => { if (tuned) setTimeout(() => tuned && catchUp().catch(() => {}), 3000); });
+
+  async function check() {
+    try {
+      const now = await (await fetch("/radio/now" + (tuned || call ? `?listening=${visit}` : ""))).json();
+      const fresh = now.position - clock();
+      if (offset === null || Math.abs((((fresh - offset) % loop) + loop * 1.5) % loop - loop / 2) > 2) offset = fresh;
+      phoneOpen = now.phoneOpen;
+      paint(now.windows, now.you);
+      $("sign").className = now.onAir ? "sign on" : "sign";
+      if (!call) {
+        $("call").disabled = !phoneOpen;
+        const n = now.windows.length;
+        const crowd = n === 0 ? "" : n === 1 ? "One window lit tonight." : `${n} windows lit tonight.`;
+        const phone = !phoneOpen ? "The phone line isn't connected yet."
+          : now.onAir ? `Somebody's on the phone with the host${now.waiting ? `, and ${now.waiting} waiting` : ""}.` : "The phone line is free.";
+        say(`${crowd} ${phone}`, true);
+      }
+      if (!tuned) show(at().i);
+    } catch { say("Can't reach the station. Trying again.", true); }
+  }
+  // Routine updates stay quiet for a moment after something the visitor needs to read.
+  let hold = 0;
+  function say(text, routine) {
+    if (routine && Date.now() < hold) return;
+    if (!routine) hold = Date.now() + 12000;
+    if (text !== said) $("status").textContent = said = text;
+  }
+
+  $("tune").addEventListener("click", async () => {
+    if (tuned) { tuned = false; player.pause(); $("tune").textContent = "Tune in"; return check(); }
+    tuned = true;
+    $("tune").textContent = "Stop listening";
+    try { await catchUp(); } catch (err) { if (err.name !== "AbortError") { tuned = false; $("tune").textContent = "Tune in"; say("Your browser wouldn't start the sound. Tap Tune in again."); } }
+    check();
+  });
+
+  // ---- Calling in ----
+  let resume = false;
+  const dropped = (err) => err.code === 31401 || err.code === 31402
+    ? "The microphone is blocked or missing. Allow it for this page, then call again."
+    : "The call didn't go through. Try again, or try another connection.";
+  function hungUp(text) {
+    call = null;
+    $("call").textContent = "Call the host"; $("call").className = "line"; $("call").disabled = !phoneOpen;
+    $("tune").disabled = false;
+    if (resume) { tuned = true; $("tune").textContent = "Stop listening"; catchUp().catch(() => {}); }
+    resume = false;
+    say(text);
+    check();
+  }
+  async function dial() {
+    $("ask").hidden = true;
+    resume = tuned;
+    tuned = false; player.pause();
+    $("tune").textContent = "Tune in"; $("tune").disabled = true; $("call").disabled = true;
+    call = "ringing";
+    say("Ringing. Your browser may ask to use the microphone.");
+    try {
+      const res = await fetch("/phone/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: code, device }) });
+      const body = await res.json();
+      if (res.status === 401) { code = ""; store.set("code", ""); hungUp(body.error); $("ask").hidden = false; $("pass").value = ""; $("pass").focus(); return; }
+      if (!res.ok) throw new Error(body.error);
+      store.set("code", code);
+      const phone = new Twilio.Device(body.token);
+      let over = false;
+      const end = (text) => { if (over) return; over = true; clearTimeout(slow); phone.destroy(); hungUp(text); };
+      const slow = setTimeout(() => end("Couldn't reach the phone line from this network. Try another connection, like mobile data."), 25000);
+      phone.on("error", (err) => { console.warn(err); end(dropped(err)); });
+      const placed = await phone.connect();
+      if (over) return;
+      call = placed;
+      call.on("accept", () => { clearTimeout(slow); say("You're connected. If the line is busy, you'll hear music until it's your turn."); });
+      call.on("disconnect", () => end("Call ended."));
+      call.on("cancel", () => end("Call ended."));
+      call.on("error", (err) => end(dropped(err)));
+      $("call").disabled = false; $("call").textContent = "Hang up"; $("call").className = "end";
+    } catch (err) {
+      hungUp(err.message && !/fetch|undefined|not defined/i.test(err.message) ? err.message : "Couldn't connect the call. Try again in a moment.");
+    }
+  }
+  $("call").addEventListener("click", () => {
+    if (call && call.disconnect) return call.disconnect();
+    if (code) return dial();
+    $("ask").hidden = false; $("pass").focus();
+  });
+  $("cancel").addEventListener("click", () => { $("ask").hidden = true; });
+  $("ask").addEventListener("submit", (e) => { e.preventDefault(); code = $("pass").value.trim(); if (code) dial(); });
+
+  (async () => {
+    for (;;) {
+      try {
+        const p = await (await fetch("/radio/programme")).json();
+        items = p.items; loop = items.reduce((s, i) => s + i.seconds, 0);
+        $("station").textContent = document.title = p.station;
+        break;
+      } catch { say("Can't reach the station. Trying again."); await new Promise((r) => setTimeout(r, 4000)); }
+    }
+    await check();
+    setInterval(check, 10000);
+    setInterval(() => { if (!tuned && items.length && offset !== null) show(at().i); }, 1000);
+  })();
+}
+</script>
+</html>

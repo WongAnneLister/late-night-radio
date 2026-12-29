@@ -15,6 +15,7 @@ import { LINES } from "./persona.ts";
 import { crisisLine } from "./safety.ts";
 import { CallSession, type Inbound } from "./session.ts";
 import type { Store } from "./store.ts";
+import { Audience, buildProgramme, loadBreaks } from "./broadcast.ts";
 import { checkMessage } from "./drawer.ts";
 import { adminPage } from "./admin.ts";
 
@@ -58,6 +59,7 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
   const fromTwilio = [
     express.urlencoded({ extended: false, limit: "50kb" }),
     (req: Request, res: Response, next: NextFunction) => {
+      if (!config.twilio.authToken) return void res.sendStatus(503);
       const signature = req.header("x-twilio-signature") ?? "";
       if (twilio.validateRequest(config.twilio.authToken, signature, config.publicUrl + req.originalUrl, req.body ?? {})) return next();
       console.warn(`[webhook] bad signature on ${req.path}. Does PUBLIC_URL match the address Twilio calls?`);
@@ -229,10 +231,28 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
     ws.once("close", () => clearTimeout(setupTimer));
   });
 
+  // ---- The show, for anyone with the page open ----
+
+  const softphoneOn = !!(config.twilio.authToken && config.twilio.apiKey && config.twilio.apiSecret && config.twilio.twimlAppSid && config.softphonePasscode);
+  const programme = buildProgramme(tracks, loadBreaks());
+  const loopSeconds = programme.reduce((sum, item) => sum + item.seconds, 0);
+  const audience = new Audience();
+  app.get("/", (_req, res) => { res.sendFile(path.join(publicDir, "index.html")); });
+  app.get("/phone", (_req, res) => { res.redirect("/"); });
+  app.get("/radio/programme", (_req, res) => { res.json({ station: config.show.station, host: config.show.host, items: programme }); });
+  // Everyone is at the same point in the same show. With ?listening=<id> the caller gets a lit window.
+  app.get("/radio/now", (req, res) => {
+    const id = String(req.query.listening ?? "");
+    const slot = /^[a-f0-9]{32}$/.test(id) ? audience.here(id) : null;
+    res.set("Cache-Control", "no-store").json({
+      position: (Date.now() / 1000) % loopSeconds,
+      onAir: line.busy, waiting: line.waiting, phoneOpen: softphoneOn,
+      you: slot, windows: audience.slots(),
+    });
+  });
+
   // ---- Browser softphone ----
 
-  const softphoneOn = !!(config.twilio.apiKey && config.twilio.apiSecret && config.twilio.twimlAppSid && config.softphonePasscode);
-  app.get("/phone", (_req, res) => { res.sendFile(path.join(publicDir, "phone.html")); });
   app.get("/phone/twilio.min.js", (_req, res) => {
     res.sendFile(voiceSdk);
   });

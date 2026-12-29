@@ -21,11 +21,15 @@
    - Call status changes：`PUBLIC_URL/voice/status`，POST
 6. **开通 ConversationRelay**：控制台 Communications > Voice > Settings > Privacy & Security，同意 AI/ML 功能条款并保存（[官方步骤](https://www.twilio.com/docs/voice/conversationrelay/onboarding)）。
 
-## 三、网页软电话（国内测试用）
+## 三、网页电台
 
+**只收听：** 不用填任何设置，运行 `npm start`，打开 http://localhost:3000，点 Tune in。部署到服务器后，朋友打开网址就能听，不花 Twilio 的钱。
+
+**开通网页拨打：**
 1. 在 Twilio 建一个 API Key，填 `TWILIO_API_KEY` 和 `TWILIO_API_SECRET`。
 2. 建一个 TwiML App，Voice Request URL 填 `PUBLIC_URL/voice`，状态回调填 `PUBLIC_URL/voice/status`，把它的 SID 填进 `TWILIO_TWIML_APP_SID`。
-3. 设一个 `SOFTPHONE_PASSCODE`，重启后打开 `PUBLIC_URL/phone`。
+3. 设一个 `SOFTPHONE_PASSCODE`，重启。
+4. 发给朋友的链接写成 `PUBLIC_URL/#code=口令`，对方就不用手动输入。拿到链接的人都能打，所以别公开发。
 
 ## 四、第一次真机测试看什么
 
@@ -47,5 +51,6 @@
   - `TOTAL_MINUTES`：累计接听多少分钟，默认 160（约 12.6 美元）。**评审开始前要调高**，否则评委可能打不进来
   - `CALLER_DAILY_CALLS`：同一个人 24 小时内最多打几通，默认 4
   - 已用分钟数在 `PUBLIC_URL/admin` 页面最上面
+- 网页里主持人的串场词：`scripts/breaks.json`，改完要用 `scripts/make-breaks.py` 重新生成语音
 - 歌曲：`public/audio/library.json`
 - 通话记录：设 `ADMIN_PASSWORD` 后打开 `PUBLIC_URL/admin`，用户名随意

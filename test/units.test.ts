@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildProgramme, loadBreaks } from "../src/broadcast.ts";
 import { listenerIdFor, regionFor } from "../src/identity.ts";
 import { PhoneLine } from "../src/line.ts";
 import { loadLibrary } from "../src/library.ts";
@@ -123,4 +124,9 @@ test("airtime is billed in whole minutes", async (t) => {
   assert.equal(store.airtimeMinutes(), 2);
   assert.equal(store.airtimeMinutes(Date.now()), 0);
   assert.equal(store.callsBy("L", 0), 1);
+});
+
+test("the show never repeats a song back to back", () => {
+  const songs = buildProgramme(loadLibrary(), loadBreaks()).filter((i) => i.kind === "song").map((i) => i.title);
+  songs.forEach((title, i) => assert.notEqual(title, songs[(i + 1) % songs.length], title));
 });

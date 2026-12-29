@@ -1,4 +1,4 @@
-import { config, assertServerConfig } from "./config.ts";
+import { config, assertServerConfig, phoneConfigured } from "./config.ts";
 import { createRadio } from "./app.ts";
 import { MessagesLlm } from "./llm.ts";
 import { loadLibrary } from "./library.ts";
@@ -10,10 +10,12 @@ const dropOldCalls = () => store.dropCallsBefore(Date.now() - config.transcriptD
 dropOldCalls();
 setInterval(dropOldCalls, 3_600_000).unref();
 
-const radio = createRadio({ config, store, llm: new MessagesLlm(config.llm), tracks: loadLibrary() });
+const radio = createRadio({ config, store, llm: new MessagesLlm({ ...config.llm, apiKey: config.llm.apiKey || "not-set" }), tracks: loadLibrary() });
 radio.server.listen(config.port, () => {
-  console.log(`${config.show.station} is on the air. Port ${config.port}, model ${config.llm.model}.`);
-  console.log(`Twilio voice webhook: ${config.publicUrl}/voice`);
+  console.log(`${config.show.station} is on the air: http://localhost:${config.port}`);
+  console.log(phoneConfigured
+    ? `Phone line open, model ${config.llm.model}. Twilio voice webhook: ${config.publicUrl}/voice`
+    : "Listening only. Add the Twilio settings to .env to open the phone line.");
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
