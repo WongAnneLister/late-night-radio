@@ -69,6 +69,10 @@ This is a safety net on a radio show, not a crisis service. Phrase checks and mo
 - Hidden numbers are never remembered.
 - Twilio keeps its own call logs, and the model provider processes what is said. "Forget me" doesn't reach those.
 
+## Spending caps
+
+Airtime is capped per day, in total, and per caller (`DAILY_MINUTES`, `TOTAL_MINUTES`, `CALLER_DAILY_CALLS`). Past a cap, new callers hear a short message with a helpline. A call already on air is never cut off by a cap.
+
 ## Music
 
 The six starter tracks are synthesized by `scripts/make-demo-tracks.ts` and covered by this repository's license. To add songs, put the files in `public/audio` and list them in `library.json` with their length, moods, license and source.

@@ -6,6 +6,7 @@ import twilio from "twilio";
 import { WebSocket } from "ws";
 import { createRadio } from "../src/app.ts";
 import { config } from "../src/config.ts";
+import { listenerIdFor } from "../src/identity.ts";
 import { Store } from "../src/store.ts";
 import { FakeLlm, show, tick, tracks, until, type Turn } from "./helpers.ts";
 
@@ -15,13 +16,13 @@ const AUTH = "test-auth-token";
 const open: (() => Promise<void>)[] = [];
 afterEach(async () => { await Promise.all(open.splice(0).map((stop) => stop())); });
 
-async function station(turns: Turn[] = []) {
+async function station(turns: Turn[] = [], caps = { dailyMinutes: 0, totalMinutes: 0, callerDailyCalls: 0 }) {
   const llm = new FakeLlm(turns);
   const store = new Store(":memory:");
   const pulled: string[] = [];
   const radio = createRadio({
     config: {
-      ...config, publicUrl: PUBLIC, identitySecret: "s".repeat(32), adminPassword: "pw", softphonePasscode: "night", show,
+      ...config, publicUrl: PUBLIC, identitySecret: "s".repeat(32), adminPassword: "pw", softphonePasscode: "night", show, caps,
       twilio: { accountSid: "AC1", authToken: AUTH, apiKey: "SK1", apiSecret: "x".repeat(32), twimlAppSid: "AP1" },
     },
     llm, store, tracks, msPerChar: 0, pull: async (w) => { pulled.push(w.callSid); },
@@ -123,4 +124,32 @@ test("softphone needs the passcode, the log needs the password", async () => {
   assert.equal((await fetch(`http://${s.base}/phone`)).status, 200);
   assert.equal((await fetch(`http://${s.base}/phone/twilio.min.js`)).status, 200);
   assert.equal((await fetch(`http://${s.base}/audio/slow-tide.mp3`)).headers.get("content-type"), "audio/mpeg");
+});
+
+test("caps turn new calls away politely, and never touch the one on air", async () => {
+  const s = await station([], { dailyMinutes: 1, totalMinutes: 0, callerDailyCalls: 0 });
+  const a = await s.hook("/voice", { CallSid: "CA1", From: "+12025550101" });
+  const waiting = await s.hook("/voice", { CallSid: "CA2", From: "+12025550102" });
+  assert.match(waiting.body, /<Enqueue/);
+  const call = await s.talk("CA1", a.body);
+  await call.hears(/Marlowe/);
+  const late = await s.hook("/voice", { CallSid: "CA3", From: "+12025550103" });
+  assert.match(late.body, /gone quiet.*9 8 8.*<Hangup/s);
+  assert.match((await s.hook("/voice/on-air", { CallSid: "CA2" })).body, /gone quiet/);
+  call.say("still here?");
+  await call.hears(/Go on/);
+  call.hangUp();
+});
+
+test("one person can't use up the line, and forgetting them keeps the minutes", async () => {
+  const s = await station([], { dailyMinutes: 0, totalMinutes: 0, callerDailyCalls: 1 });
+  const a = await s.hook("/voice", { CallSid: "CA1", From: "+12025550101" });
+  const call = await s.talk("CA1", a.body);
+  await call.hears(/Marlowe/);
+  call.hangUp();
+  await until(() => !s.radio.line.busy, "a free line");
+  assert.match((await s.hook("/voice", { CallSid: "CA2", From: "+12025550101" })).body, /talked plenty/);
+  assert.match((await s.hook("/voice", { CallSid: "CA3", From: "+12025550199" })).body, /ConversationRelay/);
+  s.store.forget(listenerIdFor("+12025550101", "s".repeat(32))!);
+  assert.equal(s.store.airtimeMinutes(), 1);
 });

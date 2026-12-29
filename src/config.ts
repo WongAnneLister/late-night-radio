@@ -26,6 +26,16 @@ export const config = {
     twimlAppSid: env.TWILIO_TWIML_APP_SID ?? "",
   },
 
+  /** Spending caps. 0 turns one off. */
+  caps: {
+    /** Minutes on air in any 24 hours, all callers together. */
+    dailyMinutes: int("DAILY_MINUTES", 40),
+    /** Minutes on air since the database was created. */
+    totalMinutes: int("TOTAL_MINUTES", 160),
+    /** Calls one person can make in any 24 hours. */
+    callerDailyCalls: int("CALLER_DAILY_CALLS", 4),
+  },
+
   tts: { provider: env.TTS_PROVIDER ?? "", voice: env.TTS_VOICE ?? "" },
 
   llm: {

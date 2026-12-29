@@ -103,6 +103,8 @@ export const LINES = {
   noteDropped: "Okay. That one stays between us.",
   noteRefused: "I can't pass that one along. If you want to leave something else, something you'd want to hear at this hour, I'm listening.",
   noteFailed: "The pen gave out on me and I didn't get that. Sorry. We can try again in a bit.",
+  offAir: "The station has gone quiet for now. Try again tomorrow, the light will be on.",
+  enoughToday: "You and I have talked plenty today. Call me tomorrow, I want to hear the next part.",
   trouble: "Sorry, the line crackled and I lost you for a second. Say that again?",
 };
 

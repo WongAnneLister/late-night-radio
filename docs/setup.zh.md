@@ -42,5 +42,10 @@
 - 主持人名字、台名、时区、每通时长：`.env`
 - 人格和固定台词，包括开场告知：`src/persona.ts`
 - 自伤应对的触发词、求助热线、应对规则：`src/safety.ts`
+- 花费上限：`.env` 里的三项，设为 0 表示不限，改完要重启
+  - `DAILY_MINUTES`：任意 24 小时内总共接听多少分钟，默认 40（约 3.1 美元）
+  - `TOTAL_MINUTES`：累计接听多少分钟，默认 160（约 12.6 美元）。**评审开始前要调高**，否则评委可能打不进来
+  - `CALLER_DAILY_CALLS`：同一个人 24 小时内最多打几通，默认 4
+  - 已用分钟数在 `PUBLIC_URL/admin` 页面最上面
 - 歌曲：`public/audio/library.json`
 - 通话记录：设 `ADMIN_PASSWORD` 后打开 `PUBLIC_URL/admin`，用户名随意

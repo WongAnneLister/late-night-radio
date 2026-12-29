@@ -60,6 +60,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS drawer_heard (
         note_id INTEGER NOT NULL REFERENCES drawer(id) ON DELETE CASCADE, listener_id TEXT, heard_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS airtime (
+        id INTEGER PRIMARY KEY, listener_id TEXT, started_at INTEGER NOT NULL, minutes INTEGER NOT NULL
+      );
     `);
   }
 
@@ -97,11 +100,34 @@ export class Store {
       this.db.prepare("DELETE FROM listeners WHERE id = ?").run(listenerId);
       this.db.prepare("DELETE FROM drawer WHERE author_id = ?").run(listenerId);
       this.db.prepare("UPDATE drawer_heard SET listener_id = NULL WHERE listener_id = ?").run(listenerId);
+      // Minutes still count toward the caps, but no longer belong to anyone.
+      this.db.prepare("UPDATE airtime SET listener_id = NULL WHERE listener_id = ?").run(listenerId);
       this.db.exec("COMMIT");
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  /** Counts a call from the moment it goes on air. Returns the id to close it with. */
+  startAirtime(listenerId: string | null): number {
+    // One minute up front, so a crash never makes a call look free.
+    const { lastInsertRowid } = this.db.prepare("INSERT INTO airtime (listener_id, started_at, minutes) VALUES (?, ?, 1)").run(listenerId, Date.now());
+    return Number(lastInsertRowid);
+  }
+
+  /** Rounded up to whole minutes, the way calls are billed. */
+  endAirtime(id: number): void {
+    const row = this.db.prepare("SELECT started_at FROM airtime WHERE id = ?").get(id) as { started_at: number };
+    this.db.prepare("UPDATE airtime SET minutes = ? WHERE id = ?").run(Math.max(1, Math.ceil((Date.now() - row.started_at) / 60_000)), id);
+  }
+
+  airtimeMinutes(since = 0): number {
+    return (this.db.prepare("SELECT COALESCE(SUM(minutes), 0) AS n FROM airtime WHERE started_at >= ?").get(since) as { n: number }).n;
+  }
+
+  callsBy(listenerId: string, since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM airtime WHERE listener_id = ? AND started_at >= ?").get(listenerId, since) as { n: number }).n;
   }
 
   leaveNote(authorId: string, text: string, songId: string | null): void {

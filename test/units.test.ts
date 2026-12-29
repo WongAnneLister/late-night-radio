@@ -113,3 +113,14 @@ test("bad notes don't wipe good ones", async () => {
 });
 
 test("the shipped crate loads", () => { assert.ok(loadLibrary().length >= 6); });
+
+test("airtime is billed in whole minutes", async (t) => {
+  const store = new Store(":memory:");
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const id = store.startAirtime("L");
+  t.mock.timers.tick(61_000);
+  store.endAirtime(id);
+  assert.equal(store.airtimeMinutes(), 2);
+  assert.equal(store.airtimeMinutes(Date.now()), 0);
+  assert.equal(store.callsBy("L", 0), 1);
+});

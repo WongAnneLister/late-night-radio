@@ -11,6 +11,8 @@ import { audioDir, type Track } from "./library.ts";
 import { PhoneLine } from "./line.ts";
 import type { Llm } from "./llm.ts";
 import { Memory } from "./memory.ts";
+import { LINES } from "./persona.ts";
+import { crisisLine } from "./safety.ts";
 import { CallSession, type Inbound } from "./session.ts";
 import type { Store } from "./store.ts";
 import { checkMessage } from "./drawer.ts";
@@ -84,6 +86,26 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
     return twiml;
   }
 
+  /** Why this call can't go on air, or null if it can. */
+  function capReached(listenerId: string | null): "line" | "caller" | null {
+    const { dailyMinutes, totalMinutes, callerDailyCalls } = config.caps;
+    const dayAgo = Date.now() - 86_400_000;
+    if (totalMinutes && store.airtimeMinutes() >= totalMinutes) return "line";
+    if (dailyMinutes && store.airtimeMinutes(dayAgo) >= dailyMinutes) return "line";
+    if (callerDailyCalls && listenerId && store.callsBy(listenerId, dayAgo) >= callerDailyCalls) return "caller";
+    return null;
+  }
+
+  function offAir(callSid: string, why: "line" | "caller") {
+    console.log(`[call ${callSid}] turned away: ${why === "line" ? "airtime cap" : "caller's daily calls"}`);
+    line.leave(callSid);
+    callers.delete(callSid);
+    const twiml = new VoiceResponse();
+    twiml.say(`You've reached ${config.show.station}. ${why === "line" ? LINES.offAir : LINES.enoughToday} ${crisisLine("UNKNOWN")}`);
+    twiml.hangup();
+    return twiml;
+  }
+
   function hold(): InstanceType<typeof VoiceResponse> {
     const twiml = new VoiceResponse();
     twiml.enqueue({ waitUrl: `${config.publicUrl}/voice/wait`, waitUrlMethod: "POST" }, "late-night-radio");
@@ -95,12 +117,18 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
   app.post("/voice", fromTwilio, (req: Request, res: Response) => {
     const callSid = form(req, "CallSid");
     const from = form(req, "From");
-    callers.set(callSid, { listenerId: listenerIdFor(from, config.identitySecret), region: regionFor(from) });
+    const listenerId = listenerIdFor(from, config.identitySecret);
+    const cap = capReached(listenerId);
+    if (cap) return xml(res, offAir(callSid, cap));
+    callers.set(callSid, { listenerId, region: regionFor(from) });
     xml(res, onAir(callSid) ?? hold());
   });
 
   app.post("/voice/on-air", fromTwilio, (req: Request, res: Response) => {
-    xml(res, onAir(form(req, "CallSid")) ?? hold());
+    const callSid = form(req, "CallSid");
+    // The cap may have been reached while they were waiting.
+    if (capReached(null)) return xml(res, offAir(callSid, "line"));
+    xml(res, onAir(callSid) ?? hold());
   });
 
   app.post("/voice/wait", fromTwilio, (req: Request, res: Response) => {
@@ -165,6 +193,7 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
       ws.once("close", () => { line.release(callSid); callers.delete(callSid); });
 
       const caller = callers.get(callSid) ?? { listenerId: null, region: "UNKNOWN" as Region };
+      const airtime = store.startAirtime(caller.listenerId);
       let listener = null;
       try {
         listener = caller.listenerId ? await memory.load(caller.listenerId) : null;
@@ -185,6 +214,7 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
           heard: (noteId) => store.noteHeard(noteId, caller.listenerId),
         },
         onFinished: (record) => {
+          store.endAirtime(airtime);
           if (!record) return;
           const job = memory.remember(record).finally(() => saving.delete(job));
           saving.add(job);
@@ -230,7 +260,10 @@ export function createRadio({ config, store, llm, tracks, pull, msPerChar }: Dep
       if (encoded && tooManyAdmin(req.ip ?? "")) return void res.sendStatus(429);
       return void res.set("WWW-Authenticate", 'Basic realm="station log"').sendStatus(401);
     }
-    res.set("Cache-Control", "no-store").send(adminPage(store.recentCalls(), config.show));
+    res.set("Cache-Control", "no-store").send(adminPage(store.recentCalls(), config.show, [
+      ["Last 24 hours", store.airtimeMinutes(Date.now() - 86_400_000), config.caps.dailyMinutes],
+      ["In total", store.airtimeMinutes(), config.caps.totalMinutes],
+    ]));
   });
 
   return {
