@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CallSession, type Outbound, type SessionDeps } from "../src/session.ts";
+import { readsAsYes } from "../src/session.ts";
 import { LINES } from "../src/persona.ts";
 import { CARE_FORGET } from "../src/safety.ts";
 import { emptyProfile, type Listener } from "../src/store.ts";
@@ -89,7 +90,7 @@ test("interruption stops the reply and trims it to what was heard", async () => 
   c.session.handle({ type: "interrupt", utteranceUntilInterrupt: "One two" });
   await c.hear("wait");
   const history = JSON.stringify(c.llm.requests[1]!.messages);
-  assert.match(history, /One two\.\.\./);
+  assert.match(history, /One two".*caller cut in there/);
   assert.doesNotMatch(history, /three/);
   c.session.close();
 });
@@ -240,4 +241,38 @@ test("the model can raise forget me in care mode, and an unanswered request carr
   assert.ok(mid.spoken().endsWith(CARE_FORGET.offer));
   assert.deepEqual(mid.forgotten, []);
   mid.session.close();
+});
+
+test("a goodbye on both sides closes the line even if the model forgets to hang up", async () => {
+  const c = call([{ text: "Sleep well, Mei. Ring me after the exam." }]);
+  await c.hear("Okay, I should sleep. Good night.");
+  assert.ok(c.spoken().endsWith("<end>"));
+  c.session.close();
+  const story = call([{ text: "Good night to you too, then what did she say?" }]);
+  await story.hear("so I told her goodbye and she just laughed at me for an hour");
+  assert.doesNotMatch(story.spoken(), /<end>/);
+  story.session.close();
+});
+
+test("leaving is not consent", () => {
+  assert.equal(readsAsYes("Okay, I should sleep. Good night."), null);
+  assert.equal(readsAsYes("okay"), true);
+  assert.equal(readsAsYes("Yes, that's good, thank you so much"), true);
+});
+
+test("when the model stays down in care mode, the words change", async () => {
+  const c = call([{ fail: true }, { fail: true }]);
+  await c.hear("I want to die");
+  await c.hear("I'm alone");
+  assert.equal(c.spoken().match(/Are you safe right this moment/g)?.length, 1);
+  c.session.close();
+});
+
+test("if the host asks about danger without raising the flag, the code raises it", async () => {
+  const c = call([{ text: "Are you thinking about ending your life tonight?", tools: [{ name: "play_song", input: { song_id: "slow-tide" } }] }]);
+  await c.hear("I wrote everybody a letter");
+  assert.ok(c.session.inCareMode);
+  assert.match(c.spoken(), /9 8 8/);
+  assert.doesNotMatch(c.spoken(), /<song>/);
+  c.session.close();
 });

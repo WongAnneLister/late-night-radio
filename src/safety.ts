@@ -37,6 +37,11 @@ export function soundsAtRisk(text: string): boolean {
   return RISK.some((re) => re.test(t));
 }
 
+/** The host itself is asking about suicide or safety, so this is a care call whether or not the model said so. */
+export function asksAboutDanger(hostText: string): boolean {
+  return (hostText.match(/[^.?!]*\?/g) ?? []).some((q) => /\b(kill(ing)?\s+yourself|end(ing)?\s+your\s+(own\s+)?life|suicid\w*|(hurt|harm)(ing)?\s+yourself|are\s+you\s+safe)\b/i.test(q));
+}
+
 /** Not danger, but a night when nobody should be turning over cards. The host's own judgment covers the rest. */
 const HEAVY = [
   /\b(mom|mum|mother|dad|father|parents?|brother|sister|son|daughter|kid|baby|husband|wife|boyfriend|girlfriend|partner|friend|grand\w+|uncle|aunt|cousin|dog|cat|he|she|they)\b[^.?!]{0,30}\b(died|passed away|passed on|is dying|is dead|killed)\b/,
@@ -68,8 +73,13 @@ export function mentionsCrisisLine(text: string): boolean {
   return /988|0120279338|findahelpline/.test(digits);
 }
 
-export const CARE_FALLBACK =
-  "I'm really glad you told me that. I'm not going anywhere, and the clock doesn't matter now. Are you safe right this moment?";
+/** Used in turn when the model is down, so nobody in trouble hears the same sentence over and over. */
+export const CARE_FALLBACKS = [
+  "I'm really glad you told me that. I'm not going anywhere, and the clock doesn't matter now. Are you safe right this moment?",
+  "I hear you. I'm still here, and you don't have to explain it well. Is there somebody who could be with you tonight?",
+  "Thank you for staying on with me. Could you reach that helpline now, while I'm still on the line with you?",
+  "I'm listening. One breath, then the next. What would make the next hour a little easier?",
+];
 
 export const CARE_PRESENCE = [
   "I'm still here. Take all the time you need.",
@@ -97,6 +107,6 @@ export function careInstructions(region: Region): string {
 - Encourage them to contact a real person now, and offer to stay on while they do. What to tell them: "${crisisLine(region)}" Say it once clearly, and repeat it if they ask or if danger is close.
 - If they have a plan, the means with them, or have already hurt themselves: ask them to call emergency services now and to move away from the means or get to another person.
 - If they ask you to forget them or erase notes, answer the person first: it can also mean they want to disappear. The station tells them how to erase the notes. Never say it's done yourself.
-- Never discuss methods, never argue, never promise secrecy, never say you are a counselor or a human. Do not diagnose.
+- Never name or describe any way of dying, not even as a question: no pills, no weapons, no heights. Ask instead if there's anything near them they could use to hurt themselves. Never argue, never promise secrecy, never say you are a counselor or a human. Do not diagnose.
 - Two or three short sentences at a time, one question at most. If it was a misunderstanding, say you're glad you asked, and keep talking gently.`;
 }

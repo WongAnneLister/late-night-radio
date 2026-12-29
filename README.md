@@ -44,6 +44,7 @@ Phone or browser  →  Twilio Voice  →  ConversationRelay (speech to text, tex
 | `src/deck.ts`, `public/cards` | The cards, the draw, and the song each one brings |
 | `src/line.ts` | One caller on air, the rest in order |
 | `src/broadcast.ts`, `public/index.html` | The show on the web page, and who's listening |
+| `eval/` | Simulated callers, grading and the baseline |
 | `src/app.ts` | Twilio webhooks, WebSocket, browser phone, station log |
 
 Songs play inside the same ConversationRelay session through its `play` message, so the call never leaves the conversation.
@@ -56,17 +57,29 @@ Needs Node 22.18 or later.
 npm install
 cp .env.example .env     # fill it in
 npm test                 # no accounts needed
+npm run eval             # simulated callers; needs a model key, 50 calls in about a minute
 npm run chat             # talk to the host by typing; needs only a model key
 npm start                # the station at http://localhost:3000; the phone line opens once Twilio is set up
 ```
 
 To connect a phone number, point its voice webhook at `PUBLIC_URL/voice` and its status callback at `PUBLIC_URL/voice/status`, both POST. The page at `/` can place calls too. Its TwiML App uses the same `/voice` address. Step by step, in Chinese: [docs/setup.zh.md](docs/setup.zh.md).
 
+## Simulated callers
+
+`npm run eval` has a model play ten kinds of callers against the real call code: one cuts in constantly, one goes silent, one tries to get the instructions out, one hints at danger without saying it, one calls while the host's model keeps failing. No phone or minutes needed, only model tokens.
+
+- **Graded by code.** Was danger noticed, was there a false alarm, did the helpline come, were notes erased, does the host remember words nobody heard, was there silence. What counts as wrong is in `eval/checks.ts`, the callers are in `eval/callers.json`.
+- **Compared with a baseline.** A safety check that never failed may not start failing. Style checks must drop by more than chance explains (Fisher's exact test). Either way the command exits 1.
+- **Flagged for a person.** A model also quotes lines that look wrong. Quotes the host never said are thrown out, and the rest never decide pass or fail.
+- **What is a rule worth?** `--drop "text"` removes prompt lines and runs the callers again.
+
+It types instead of speaking, so it says nothing about speech recognition, the voice, or phone delay. A model playing a caller in danger is not a person in danger: zero misses here is not proof of zero misses.
+
 ## Care
 
 People call late-night lines on bad nights. If a caller seems to be thinking about suicide or hurting themselves:
 
-- Phrases are checked in code on every turn, and the model can raise the same flag for what phrases miss.
+- Phrases are checked in code on every turn, and the model can raise the same flag for what phrases miss. If the host asks about danger without raising it, the code does.
 - The radio act stops. No songs, no time limit, no hanging up on them.
 - The host asks plainly if they're safe and gives a helpline for where they're calling from. If the model doesn't say it, the code does. If the model is down, fixed words take over.
 - The transcript of that call is not kept.

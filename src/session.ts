@@ -5,7 +5,7 @@ import type { Track } from "./library.ts";
 import type { Llm, Message, ToolUse } from "./llm.ts";
 import type { CallRecord, DrawerNote, Line, Listener } from "./store.ts";
 import { hostPrompt, LINES, opening, readBack, readNote, TOOLS } from "./persona.ts";
-import { CARE_FALLBACK, CARE_FORGET, CARE_PRESENCE, careInstructions, confirmsErasing, crisisLine, mentionsCrisisLine, soundsAtRisk, soundsHeavy } from "./safety.ts";
+import { asksAboutDanger, CARE_FALLBACKS, CARE_FORGET, CARE_PRESENCE, careInstructions, confirmsErasing, crisisLine, mentionsCrisisLine, soundsAtRisk, soundsHeavy } from "./safety.ts";
 
 /** Messages we send to Twilio ConversationRelay. */
 export type Outbound =
@@ -49,12 +49,17 @@ type Block = Exclude<Message["content"], string>[number];
 type Note = { role: "user" | "assistant"; content: Block[] };
 
 /** Erasing can't be undone, so only a clear yes counts. */
-function readsAsYes(text: string): boolean | null {
+export function readsAsYes(text: string): boolean | null {
   const t = text.toLowerCase();
   if (/^\W*(no|nope|nah|don'?t|do not|never ?mind|wait|stop|cancel|keep)\b/.test(t)) return false;
+  // "Okay, I should sleep" is not a yes.
+  if (/^\W*(ok|okay)\b/.test(t) && t.split(/\s+/).length > 3) return null;
   if (/^\W*(yes|yeah|yep|yup|sure|please|do it|go ahead|erase|delete|ok|okay)\b/.test(t)) return true;
   return null;
 }
+/** The caller is leaving, going by how their sentence ends. */
+const CALLER_BYE = /\b(good\s?night|(good)?bye|(got to|gotta|have to|need to) (go|run)|hang(ing)? up|talk (to you )?(later|soon))\b\W*(\w+\W*){0,3}$/i;
+const HOST_BYE = /\b(good\s?night|(good)?bye|sleep well|take care|good luck|go on\b|(call|ring)( me| us)? (again|back|after|once|when)|see you)\b/i;
 const FORGET = /(?<!\b(?:don'?t|do not|never|won'?t|not|didn'?t|you|to)\s)\bforget\s+(about\s+)?me\b|\b(delete|erase|remove|wipe)\s+(all\s+)?(of\s+)?my\s+(data|info|information|notes?|calls?|recordings?|history|records?|number)\b/i;
 const MAX_CARE_CHECKINS = 20;
 
@@ -72,6 +77,7 @@ export class CallSession {
   private played = new Set<string>();
   private care = false;
   private crisisLineGiven = false;
+  private careFallbacks = 0;
   /** Erasing notes during care mode: "due" means the host still has to say how, "offered" that they've been told. */
   private careForget: "no" | "due" | "offered" = "no";
   private wrappingUp = false;
@@ -80,6 +86,7 @@ export class CallSession {
   private phase: "open" | "goodbye" | "closed" = "open";
   private repliedDuringGoodbye = false;
   private awaitingForget = false;
+  private leaving = false;
   private callerTurns = 0;
   private waitingNote: DrawerNote | null;
   /** A message the caller wants to leave: being checked (no text yet), or read back and awaiting their yes. */
@@ -173,6 +180,7 @@ export class CallSession {
     this.generation?.abort();
     this.dropCard();
     this.heavy ||= soundsHeavy(text);
+    this.leaving = CALLER_BYE.test(text);
     this.busyUntil = Date.now();
     const cutSong = this.clearSong();
     if (cutSong) this.addNote(`the caller spoke over "${cutSong.title}", so it stopped.`);
@@ -235,7 +243,10 @@ export class CallSession {
       const block = this.lines[i]!.block;
       const at = block.text.indexOf(heard);
       if (at < 0) continue;
-      block.text = `${block.text.slice(0, at + heard.length)}...`;
+      const whole = block.text;
+      // No "..." here: the model starts copying it and trails off by itself.
+      block.text = whole.slice(0, at + heard.length);
+      if (block.text.length < whole.trimEnd().length) this.addNote("the caller cut in there. They didn't hear the rest of what you were saying.");
       this.lines.slice(i + 1).forEach((l) => { l.block.text = ""; });
       break;
     }
@@ -306,16 +317,20 @@ export class CallSession {
       return true;
     }
     if (failed) {
-      if (!block.text.trim()) this.say(this.care ? CARE_FALLBACK : this.phase === "goodbye" ? LINES.timeGoodbye : LINES.trouble);
+      if (!block.text.trim()) this.say(this.care ? CARE_FALLBACKS[this.careFallbacks++ % CARE_FALLBACKS.length]! : this.phase === "goodbye" ? LINES.timeGoodbye : LINES.trouble);
       this.finishCareTurn();
       return true;
     }
+    // The model can ask the question and forget to raise the flag, which would leave out the helpline.
+    if (!this.care && asksAboutDanger(block.text)) this.openCareMode();
     const cardWasDue = this.card?.due;
     if (!toolUses.length && !cardWasDue) this.playIfAnnounced(block.text);
     const again = this.runTools(toolUses, block.text);
     if (again && depth < 2) return this.respond(depth + 1);
     if (cardWasDue) this.finishCard();
     this.finishCareTurn();
+    // The model often says goodbye without hanging up, and an open line costs money and blocks the next caller.
+    if (!toolUses.length && this.leaving && this.phase === "open" && HOST_BYE.test(block.text) && !/\?\s*$/.test(block.text)) this.scheduleEnd();
     if (this.phase === "open") this.watchSilence();
     return true;
   }
@@ -488,7 +503,7 @@ export class CallSession {
     show(card);
     return `The card is ${card.name}. It says: "${card.line}" Now speak, two or three short sentences: name the card, then what it has to do with the night they've told you about, in your own words. If they haven't told you much, keep it to what the card says. No prediction, no yes or no, no advice on a decision, and don't tie it to health or money even if they asked about that. `
       + (track
-        ? `End by saying this card has a song, and name it: ${track.title}. Then stop. It starts by itself: don't call play_song, don't explain how it starts, don't ask a question.`
+        ? `End by saying this card has a song, and name it: ${track.title}. Those are your last words this turn: no play_song, no question, nothing about how or when it plays.`
         : "End by saying this card comes with somebody's words. A stranger's note is read by itself right after you: don't guess what it says, don't mention the station, don't ask a question.");
   }
 
