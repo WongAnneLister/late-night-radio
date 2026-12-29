@@ -20,7 +20,7 @@
 5. **配置号码**：
    - A call comes in：Webhook，`PUBLIC_URL/voice`，POST
    - Call status changes：`PUBLIC_URL/voice/status`，POST
-6. 如果控制台要求开启 ConversationRelay 或同意 AI 功能条款，先完成那一步。
+6. **开通 ConversationRelay**：控制台 Communications > Voice > Settings > Privacy & Security，同意 AI/ML 功能条款并保存（[官方步骤](https://www.twilio.com/docs/voice/conversationrelay/onboarding)）。
 
 ## 三、网页软电话（国内测试用）
 

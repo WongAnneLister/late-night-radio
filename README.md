@@ -62,6 +62,7 @@ This is a safety net on a radio show, not a crisis service. Phrase checks and mo
 
 - Phone numbers are never stored. Callers are recognised by a keyed hash.
 - Every call opens by saying notes are kept. "Forget me" erases the notes, every stored call and the current one, after a yes.
+- Transcripts are deleted after 30 days. The host's short notes stay until "forget me".
 - Hidden numbers are never remembered.
 - Twilio keeps its own call logs, and the model provider processes what is said. "Forget me" doesn't reach those.
 

@@ -15,6 +15,8 @@ export const config = {
   /** Public https origin Twilio reaches us on, no trailing slash. */
   publicUrl: (env.PUBLIC_URL ?? "").replace(/\/+$/, ""),
   dbPath: env.DB_PATH ?? "data/radio.db",
+  /** Call transcripts and summaries are deleted after this many days. */
+  transcriptDays: int("TRANSCRIPT_DAYS", 30),
 
   twilio: {
     accountSid: env.TWILIO_ACCOUNT_SID ?? "",

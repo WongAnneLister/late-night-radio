@@ -86,6 +86,11 @@ export class Store {
     this.db.prepare("DELETE FROM listeners WHERE id = ?").run(listenerId);
   }
 
+  /** Drops call records older than this. The notes on the caller stay. */
+  dropCallsBefore(time: number): void {
+    this.db.prepare("DELETE FROM calls WHERE ended_at < ?").run(time);
+  }
+
   recentCalls(limit = 50): CallRecord[] {
     const rows = this.db.prepare("SELECT * FROM calls ORDER BY started_at DESC LIMIT ?").all(limit) as Record<string, any>[];
     return rows.map((r) => ({

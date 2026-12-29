@@ -6,6 +6,10 @@ import { Store } from "./store.ts";
 
 assertServerConfig();
 const store = new Store(config.dbPath);
+const dropOldCalls = () => store.dropCallsBefore(Date.now() - config.transcriptDays * 86_400_000);
+dropOldCalls();
+setInterval(dropOldCalls, 3_600_000).unref();
+
 const radio = createRadio({ config, store, llm: new MessagesLlm(config.llm), tracks: loadLibrary() });
 radio.server.listen(config.port, () => {
   console.log(`${config.show.station} is on the air. Port ${config.port}, model ${config.llm.model}.`);

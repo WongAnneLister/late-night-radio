@@ -90,6 +90,16 @@ test("a care mode call leaves no transcript and never reaches the note taker", a
   assert.equal(llm.notesPrompts.length, 0);
 });
 
+test("old call records are dropped, notes stay", async () => {
+  const store = new Store(":memory:");
+  await new Memory(store, new FakeLlm()).remember(record());
+  store.dropCallsBefore(Date.now() - 1000);
+  assert.equal(store.recentCalls().length, 1);
+  store.dropCallsBefore(Date.now() + 1000);
+  assert.deepEqual(store.recentCalls(), []);
+  assert.equal(store.getListener("L")!.profile.name, "Mei");
+});
+
 test("bad notes don't wipe good ones", async () => {
   const store = new Store(":memory:");
   const llm = new FakeLlm();
