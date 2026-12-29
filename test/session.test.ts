@@ -65,6 +65,15 @@ test("talking over a song stops it and gets an answer", async () => {
   c.session.close();
 });
 
+test("a song that is announced but not started still plays, once", async () => {
+  const c = call([{ text: "This one's for you: Slow Tide." }, { text: "That was Slow Tide." }, { text: "Slow Tide again?" }]);
+  await c.hear("play me something");
+  await until(() => c.spoken().endsWith("That was Slow Tide."), "the host to come back");
+  await c.hear("mm");
+  assert.equal(c.sent.filter((m) => m.type === "play").length, 1);
+  c.session.close();
+});
+
 test("an unknown song id is corrected without playing anything", async () => {
   const c = call([{ text: "", tools: [{ name: "play_song", input: { song_id: "nope" } }] }, { text: "Not in the crate." }]);
   await c.hear("play Hey Jude");

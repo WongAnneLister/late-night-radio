@@ -2,12 +2,10 @@
 
 ## 一、没有 Twilio 额度时：先打字聊
 
-只需要一个大模型 key。
+只需要一个 DeepSeek key。
 
 1. 安装 Node 22.18 或更高版本，然后运行 `npm install`。
-2. 把 `.env.example` 复制为 `.env`，填 `LLM_API_KEY`。
-   - 默认用 Anthropic 的 `claude-haiku-5-5`。
-   - 用 DeepSeek：取消 `LLM_BASE_URL` 和 `LLM_MODEL=deepseek-flash` 两行的注释，并删掉上面那行 `LLM_MODEL`。
+2. 把 `.env.example` 复制为 `.env`，填 `LLM_API_KEY`。模型默认是 `deepseek-flash`。`.env` 不会进仓库，不要把 key 写到别的文件里。
 3. 运行 `npm run chat`，直接打字。每句回复前会显示首字延迟。
 4. 按 Ctrl+D 挂断（Windows 是 Ctrl+Z 再回车），会打印主持人记下的内容。再运行一次，看它第一句能不能接上。
 

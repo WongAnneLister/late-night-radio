@@ -57,6 +57,7 @@ export class CallSession {
   private endTimer: NodeJS.Timeout | null = null;
   private busyUntil = 0;
   private silences = 0;
+  private played = new Set<string>();
   private care = false;
   private crisisLineGiven = false;
   private wrappingUp = false;
@@ -248,6 +249,7 @@ export class CallSession {
       this.finishCareTurn();
       return true;
     }
+    if (!toolUses.length) this.playIfAnnounced(block.text);
     const again = this.runTools(toolUses, block.text);
     if (again && depth < 2) return this.respond(depth + 1);
     this.finishCareTurn();
@@ -314,6 +316,7 @@ export class CallSession {
   }
 
   private play(track: Track): void {
+    this.played.add(track.id);
     const lead = Math.max(0, this.busyUntil - Date.now());
     const length = track.seconds * 1000;
     // Preemptible: anything the host says next takes over from the song.
@@ -324,6 +327,15 @@ export class CallSession {
       timer: setTimeout(() => void this.afterSong(), lead + length + 1200 * Math.sign(this.msPerChar)),
     };
     if (this.silenceTimer) clearTimeout(this.silenceTimer);
+  }
+
+  /** The model sometimes introduces a song and forgets to start it, which would leave dead air. */
+  private playIfAnnounced(spoken: string): void {
+    if (this.care || this.phase !== "open" || /\?\s*$/.test(spoken)) return;
+    const said = spoken.toLowerCase();
+    const track = this.deps.tracks.find((t) => said.includes(t.title.toLowerCase()));
+    if (!track || this.played.has(track.id)) return;
+    this.play(track);
   }
 
   private async afterSong(): Promise<void> {

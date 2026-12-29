@@ -29,10 +29,10 @@ export const config = {
   tts: { provider: env.TTS_PROVIDER ?? "", voice: env.TTS_VOICE ?? "" },
 
   llm: {
-    /** Any endpoint that speaks the Anthropic Messages API. Empty means Anthropic. */
-    baseUrl: env.LLM_BASE_URL ?? "",
-    apiKey: env.LLM_API_KEY ?? env.ANTHROPIC_API_KEY ?? "",
-    model: env.LLM_MODEL ?? "claude-haiku-5-5",
+    /** Any endpoint that speaks the Anthropic Messages API. */
+    baseUrl: env.LLM_BASE_URL || "https://api.deepseek.com/anthropic",
+    apiKey: env.LLM_API_KEY ?? "",
+    model: env.LLM_MODEL || "deepseek-flash",
   },
 
   /** Secret key for turning caller numbers into anonymous ids. Changing it forgets everybody. */
@@ -58,7 +58,7 @@ export function assertServerConfig(): void {
   if (!config.publicUrl.startsWith("https://")) missing.push("PUBLIC_URL (must start with https://)");
   if (!config.twilio.authToken) missing.push("TWILIO_AUTH_TOKEN");
   if (!config.twilio.accountSid) missing.push("TWILIO_ACCOUNT_SID");
-  if (!config.llm.apiKey) missing.push("LLM_API_KEY (or ANTHROPIC_API_KEY)");
+  if (!config.llm.apiKey) missing.push("LLM_API_KEY");
   if (config.identitySecret.length < 32) {
     missing.push(`IDENTITY_SECRET (32+ characters, for example ${randomBytes(24).toString("hex")})`);
   }

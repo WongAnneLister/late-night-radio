@@ -9,7 +9,7 @@ import { CallSession } from "./session.ts";
 import { Store } from "./store.ts";
 
 if (!config.llm.apiKey) {
-  console.error("Set LLM_API_KEY (or ANTHROPIC_API_KEY) in .env first.");
+  console.error("Set LLM_API_KEY in .env first.");
   process.exit(1);
 }
 const store = new Store(process.env.CHAT_DB_PATH ?? "data/chat.db");

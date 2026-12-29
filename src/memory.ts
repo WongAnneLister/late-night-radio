@@ -11,7 +11,7 @@ Reply with one JSON object and nothing else:
   "topics": up to 8 short phrases, newest first, merged with the old ones,
   "likedSongs": up to 8 song titles they reacted well to,
   "avoid": things they asked not to talk about,
-  "nextOpening": the host's first words when this person calls again: one or two short spoken sentences, using their name if known and picking up one concrete thing from this call. Low-key and warm, no "welcome back", nothing private that would embarrass them if overheard,
+  "nextOpening": the host's first words when this person calls again: one or two short spoken sentences, using their name if known and picking up one concrete thing from this call. Low-key and warm, no "welcome back", no guess about the time of day or how long it has been, nothing private that would embarrass them if overheard,
   "summary": two sentences on this call for the station log
 }
 Only write what the caller said or clearly showed. Keep old notes that still hold. Leave out health details, full names, addresses, numbers and anything about other people that they would not expect you to keep.`;
